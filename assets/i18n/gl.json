@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Asegúrate de que o teu {model} estea apagado e desconectado; despois preme Seguinte.",
  "flash_connect_prompt_power": "Asegúrate de que o teu {model} estea apagado e desconectado; despois preme Seguinte.",
  "flash_connect_prompt_mtk": "Asegúrate de que o teu {model} estea conectado por USB; despois preme Seguinte.",
- "flash_connect_paperclip_prompt": "Consello: apaga o dispositivo premendo o botón oculto ao lado da toma dos auriculares cun clip ou un alfinete.",
+ "flash_connect_paperclip_prompt": "Consello: apaga o dispositivo premendo o botón oculto ao lado da toma dos auriculares cun clip ou un alfinete. {model}",
  "flash_connect_paperclip_prompt_a5": "Consello: apaga o teu A5 premendo o botón oculto ao lado do botón de acendido cun clip usando un clip ou un alfinete.",
  "flash_connect_failed_hint": "{model} non se conectará? Proba isto: desconecta o USB, usa un clip ou un alfinete para premer o botón de reinicio e, a continuación, conecta de novo o cable USB.",
  "flash_paperclip_hint": "Podes apagar completamente o teu {model} premendo o botón oculto entre os auriculares e os portos USB usando un clip ou un alfinete.",

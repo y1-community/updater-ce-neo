@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Paki siguraduan mung maka-off ya ing kekang {model} at maka-disconnect ya - kaybat pindutan me ing Next.",
  "flash_connect_prompt_power": "Paki siguraduan mung maka-off ya ing kekang {model} at maka-disconnect ya - kaybat pindutan me ing Next.",
  "flash_connect_prompt_mtk": "Paki siguraduan mung makakonekta ya ing kekang {model} keng USB - kaybat pindutan me ing Next.",
- "flash_connect_paperclip_prompt": "Tip: Paten me ing device kapamilatan ning pindutan me ing makasalikut a button keng siping ning headphone jack gamit ing paperclip o pin.",
+ "flash_connect_paperclip_prompt": "Tip: Paten me ing device kapamilatan ning pindutan me ing makasalikut a button keng siping ning headphone jack gamit ing paperclip o pin. {model}",
  "flash_connect_paperclip_prompt_a5": "Tip: I-off me ing kekang A5 kapamilatan ning pamag-press keng makasalikut a button keng siping ning power button gamit ing clip gamit ing paperclip o pin..",
  "flash_connect_failed_hint": "{model} ali ya makakonekta? Subukan mu ini: I-disconnect me ing USB, gamitan me ing paperclip o pin para pindutan me ing reset button, kaybat i-connect me pasibayu ing USB cable.",
  "flash_paperclip_hint": "Malyari meng i-off ing kekang {model} kapamilatan ning pindutan me ing makasalikut a buton pilatan ning headphone ampo reng USB ports gamit ing paperclip o pin.",

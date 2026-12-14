@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Me mohio kua whakawetohia to {model} ka momotuhia - ka pehi i te Panuku.",
  "flash_connect_prompt_power": "Me mohio kua whakawetohia to {model} ka momotuhia - ka pehi i te Panuku.",
  "flash_connect_prompt_mtk": "Me mohio kei te hono to {model} ma te USB - ka pehi i te Panuku.",
- "flash_connect_paperclip_prompt": "Aki: Whakawetohia te taputapu ma te pehi i te patene huna i te taha o te torooro waea me te tope pepa, titi ranei.",
+ "flash_connect_paperclip_prompt": "Aki: Whakawetohia te taputapu ma te pehi i te patene huna i te taha o te torooro waea me te tope pepa, titi ranei. {model}",
  "flash_connect_paperclip_prompt_a5": "Aki: Whakawetohia to A5 ma te pehi i te paatene huna i te taha o te paatene hiko me te topenga ma te whakamahi i te tope pepa, titi ranei.",
  "flash_connect_failed_hint": "{model} karekau e hono? Whakamātauria tenei: Momotuhia te USB, whakamahia he tope pepa, titi ranei hei pehi i te paatene tautuhi, ka hono ano te taura USB.",
  "flash_paperclip_hint": "Ka taea e koe te whakaweto i to {model} ma te pehi i te patene huna i waenga i te waea waea me nga tauranga USB ma te whakamahi i te kape pepa, titi ranei.",

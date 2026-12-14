@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Please mek sure yuh {model} powered-off an disconnected - den press Next.",
  "flash_connect_prompt_power": "Please mek sure yuh {model} powered-off an disconnected - den press Next.",
  "flash_connect_prompt_mtk": "Please mek sure yuh {model} connect by USB - den press Next.",
- "flash_connect_paperclip_prompt": "Tip: Power off di device by pressing di hidden button beside di headphone jack wid a paperclip or pin.",
+ "flash_connect_paperclip_prompt": "Tip: Power off di device by pressing di hidden button beside di headphone jack wid a paperclip or pin. {model}",
  "flash_connect_paperclip_prompt_a5": "Tip: Power off yuh A5 by pressing di hidden button beside di power button wid a clip using a paperclip or pin..",
  "flash_connect_failed_hint": "{model} naa go connect? Try dis: Disconnect di USB, use a paperclip or pin fi press di reset button, den connect di USB cable again.",
  "flash_paperclip_hint": "Yuh can completely power off yuh {model} by pressing di hidden button between di headphone an USB ports using a paperclip or pin.",

@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Plis meksua olsem {model} bilong yu i no gat pawa na i no konek - na bihain presim Next.",
  "flash_connect_prompt_power": "Plis meksua olsem {model} bilong yu i no gat pawa na i no konek - na bihain presim Next.",
  "flash_connect_prompt_mtk": "Plis meksua olsem {model} bilong yu i konektim long USB - na bihain presim Next.",
- "flash_connect_paperclip_prompt": "Tip: Ofaim pawa bilong divais long rot bilong presim hait baten klostu long hetfon jek wantaim wanpela pepa klip o pin.",
+ "flash_connect_paperclip_prompt": "Tip: Ofaim pawa bilong divais long rot bilong presim hait baten klostu long hetfon jek wantaim wanpela pepa klip o pin. {model}",
  "flash_connect_paperclip_prompt_a5": "Tip: Ofaim A5 bilong yu long rot bilong presim hait baten klostu long pawa baten wantaim wanpela klip yusim wanpela pepa klip o pin..",
  "flash_connect_failed_hint": "{model} bai no inap konektim? Traim dispela: Katim USB, yusim wanpela 'peperclip' o 'pin' long presim 'reset' baten, na bihain konektim gen USB kebol.",
  "flash_paperclip_hint": "Yu ken pasim pawa bilong {model} bilong yu olgeta sapos yu presim hait baten namel long hetfon na USB pot yusim wanpela pepa klip o pin.",

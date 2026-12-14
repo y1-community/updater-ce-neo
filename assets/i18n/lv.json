@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Lūdzu, pārliecinieties, vai {model} ir izslēgts un atvienots, un pēc tam nospiediet Tālāk.",
  "flash_connect_prompt_power": "Lūdzu, pārliecinieties, vai {model} ir izslēgts un atvienots, un pēc tam nospiediet Tālāk.",
  "flash_connect_prompt_mtk": "Lūdzu, pārbaudiet, vai jūsu {model} ir pievienots USB — pēc tam nospiediet Tālāk.",
- "flash_connect_paperclip_prompt": "Padoms. Izslēdziet ierīci, nospiežot slēpto pogu blakus austiņu ligzdai ar saspraudi vai tapu.",
+ "flash_connect_paperclip_prompt": "Padoms. Izslēdziet ierīci, nospiežot slēpto pogu blakus austiņu ligzdai ar saspraudi vai tapu. {model}",
  "flash_connect_paperclip_prompt_a5": "Padoms. Izslēdziet A5, nospiežot slēpto pogu blakus barošanas pogai ar saspraudi, izmantojot saspraudi vai tapu.",
  "flash_connect_failed_hint": "{model} netiks izveidots savienojums? Izmēģiniet šo: atvienojiet USB, izmantojiet saspraudi vai tapu, lai nospiediet atiestatīšanas pogu, pēc tam pievienojiet USB kabeli vēlreiz.",
  "flash_paperclip_hint": "Varat pilnībā izslēgt {model}, nospiežot slēpto pogu starp austiņām un USB portiem, izmantojot saspraudi vai tapu.",

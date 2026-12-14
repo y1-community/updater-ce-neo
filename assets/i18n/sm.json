@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Fa'amolemole ia mautinoa ua tape lau {model} ma motusia - ona oomi lea o le Next.",
  "flash_connect_prompt_power": "Fa'amolemole ia mautinoa ua tape lau {model} ma motusia - ona oomi lea o le Next.",
  "flash_connect_prompt_mtk": "Fa'amolemole ia mautinoa o lo'o feso'ota'i lau {model} i le USB - ona oomi lea o le Next.",
- "flash_connect_paperclip_prompt": "Motugaafa: Tape le masini e ala i le oomiina o le faamau natia i autafa o le koki uluulu ma se kipepepa po o se pine.",
+ "flash_connect_paperclip_prompt": "Motugaafa: Tape le masini e ala i le oomiina o le faamau natia i autafa o le koki uluulu ma se kipepepa po o se pine. {model}",
  "flash_connect_paperclip_prompt_a5": "Motugaafa: Tape lau A5 e ala i le oomiina o le faamau natia i autafa o le ki o le malosi ma se kilipa e faaaoga ai se kipepepa po o se pine.",
  "flash_connect_failed_hint": "{model} e le mafai ona feso'ota'i? Fa'ata'ita'i le mea lenei: Mo'ese le USB, fa'aoga se kipepepe po'o se pine e oomi ai le fa'amau fa'amau, ona toe fa'afeso'ota'i le uaea USB.",
  "flash_paperclip_hint": "E mafai ona e tape atoa lau {model} e ala i le oomiina o le faamau natia i le va o le headphone ma ports USB e faʻaaoga ai se kipepepa poʻo se pine.",

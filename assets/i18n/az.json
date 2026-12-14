@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Lütfən, {model}-nin söndürüldüyünə və ayrıldığına əmin olun - sonra Next düyməsini basın.",
  "flash_connect_prompt_power": "Lütfən, {model}-nin söndürüldüyünə və ayrıldığına əmin olun - sonra Next düyməsini basın.",
  "flash_connect_prompt_mtk": "Lütfən, {model} cihazınızın USB ilə qoşulduğuna əmin olun - sonra Next düyməsini basın.",
- "flash_connect_paperclip_prompt": "İpucu: Kağız klipi və ya sancaqla qulaqlıq yuvasının yanındakı gizli düyməni basaraq cihazı söndürün.",
+ "flash_connect_paperclip_prompt": "İpucu: Kağız klipi və ya sancaqla qulaqlıq yuvasının yanındakı gizli düyməni basaraq cihazı söndürün. {model}",
  "flash_connect_paperclip_prompt_a5": "İpucu: Kağız klipi və ya sancaqdan istifadə edərək, güc düyməsinin yanındakı gizli düyməni sıxaraq A5-i söndürün.",
  "flash_connect_failed_hint": "{model} qoşulmayacaq? Bunu cəhd edin: USB-ni ayırın, sıfırlama düyməsini sıxmaq üçün kağız klipindən və ya pindən istifadə edin, sonra USB kabelini yenidən qoşun.",
  "flash_paperclip_hint": "Kağız klipi və ya sancaqdan istifadə edərək qulaqlıq və USB portları arasında gizli düyməyə basaraq {model}-ı tamamilə söndürə bilərsiniz.",

@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Győződjön meg arról, hogy a {model} ki van kapcsolva, és nincs csatlakoztatva, majd nyomja meg a Tovább gombot.",
  "flash_connect_prompt_power": "Győződjön meg arról, hogy a {model} ki van kapcsolva, és nincs csatlakoztatva, majd nyomja meg a Tovább gombot.",
  "flash_connect_prompt_mtk": "Győződjön meg arról, hogy a {model} USB-n keresztül csatlakozik - majd nyomja meg a Tovább gombot.",
- "flash_connect_paperclip_prompt": "Tipp: Kapcsolja ki a készüléket a fejhallgató-csatlakozó melletti rejtett gomb megnyomásával egy gemkapoccsal vagy tűvel.",
+ "flash_connect_paperclip_prompt": "Tipp: Kapcsolja ki a készüléket a fejhallgató-csatlakozó melletti rejtett gomb megnyomásával egy gemkapoccsal vagy tűvel. {model}",
  "flash_connect_paperclip_prompt_a5": "Tipp: Kapcsolja ki az A5-öt a bekapcsológomb melletti rejtett gomb megnyomásával egy gemkapoccsal vagy tűvel.",
  "flash_connect_failed_hint": "{model} nem csatlakozik? Próbálja ki a következőt: Húzza ki az USB-t, gemkapoccsal vagy tűvel nyomja meg a reset gombot, majd csatlakoztassa újra az USB-kábelt.",
  "flash_paperclip_hint": "Teljesen kikapcsolhatja a {model} készüléket, ha megnyomja a rejtett gombot a fejhallgató és az USB-portok között egy gemkapoccsal vagy tűvel.",

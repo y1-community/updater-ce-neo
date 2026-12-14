@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Mangga priksa manawa {model} sampeyan dipateni lan pedhot - banjur pencet Sabanjure.",
  "flash_connect_prompt_power": "Mangga priksa manawa {model} sampeyan dipateni lan pedhot - banjur pencet Sabanjure.",
  "flash_connect_prompt_mtk": "Pesthekake {model} sampeyan disambungake nganggo USB - banjur pencet Sabanjure.",
- "flash_connect_paperclip_prompt": "Tip: Pateni piranti kanthi mencet tombol sing didhelikake ing jejere jack headphone nganggo klip kertas utawa pin.",
+ "flash_connect_paperclip_prompt": "Tip: Pateni piranti kanthi mencet tombol sing didhelikake ing jejere jack headphone nganggo klip kertas utawa pin. {model}",
  "flash_connect_paperclip_prompt_a5": "Tip: Pateni A5 kanthi mencet tombol sing didhelikake ing jejere tombol daya kanthi klip nggunakake klip kertas utawa pin.",
  "flash_connect_failed_hint": "{model} ora nyambung? Coba iki: Pedhot sambungan USB, gunakake klip kertas utawa pin kanggo mencet tombol reset, banjur sambungake kabel USB maneh.",
  "flash_paperclip_hint": "Sampeyan bisa mateni kabeh {model} kanthi mencet tombol sing didhelikake ing antarane kuping lan port USB nggunakake klip kertas utawa pin.",

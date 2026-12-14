@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Azafady, ataovy azo antoka fa maty ny {model} anao ary tapaka ny fifandraisana - dia tsindrio ny Manaraka.",
  "flash_connect_prompt_power": "Azafady, ataovy azo antoka fa maty ny {model} anao ary tapaka ny fifandraisana - dia tsindrio ny Manaraka.",
  "flash_connect_prompt_mtk": "Azafady, ataovy azo antoka fa mifandray amin'ny USB ny {model}-nao dia tsindrio ny Manaraka.",
- "flash_connect_paperclip_prompt": "Soso-kevitra: Vonoy ny fitaovana amin'ny alalan'ny fanindriana ny bokotra miafina eo akaikin'ny écouteur jack miaraka amin'ny clip na pin.",
+ "flash_connect_paperclip_prompt": "Soso-kevitra: Vonoy ny fitaovana amin'ny alalan'ny fanindriana ny bokotra miafina eo akaikin'ny écouteur jack miaraka amin'ny clip na pin. {model}",
  "flash_connect_paperclip_prompt_a5": "Soso-kevitra: Vonoy ny A5-nao amin'ny alalan'ny fanindriana ny bokotra miafina eo anilan'ny bokotra herinaratra miaraka amin'ny clip iray amin'ny alalan'ny papier na pin.",
  "flash_connect_failed_hint": "{model} tsy hifandray? Andramo izao: Atsaharo ny USB, ampiasao tsorakazo na pin mba hanindry ny bokotra reset, ary ampifandraiso indray ny tariby USB.",
  "flash_paperclip_hint": "Azonao atao ny mamono tanteraka ny {model} anao amin'ny alalan'ny fanindriana ny bokotra miafina eo anelanelan'ny écouteur sy ny seranan-tsambo USB amin'ny alalan'ny fametahana taratasy na pin.",

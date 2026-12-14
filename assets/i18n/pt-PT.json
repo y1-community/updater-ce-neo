@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Certifique-se de que o seu {model} está desligado e desconectado - depois prima Seguinte.",
  "flash_connect_prompt_power": "Certifique-se de que o seu {model} está desligado e desconectado - depois prima Seguinte.",
  "flash_connect_prompt_mtk": "Certifique-se de que o seu {model} está ligado por USB e prima Seguinte.",
- "flash_connect_paperclip_prompt": "Dica: Desligue o dispositivo premindo o botão oculto junto ao auricular com um clipe de papel ou um alfinete.",
+ "flash_connect_paperclip_prompt": "Dica: Desligue o dispositivo premindo o botão oculto junto ao auricular com um clipe de papel ou um alfinete. {model}",
  "flash_connect_paperclip_prompt_a5": "Dica: desligue o seu A5 premindo o botão oculto junto ao botão de alimentação com um clipe de papel ou um alfinete.",
  "flash_connect_failed_hint": "{model} não liga? Experimente isto: desligue o USB, utilize um clipe de papel ou um alfinete para premir o botão de reset e volte a ligar o cabo USB.",
  "flash_paperclip_hint": "Pode desligar completamente o seu {model} premindo o botão oculto entre o auricular e as portas USB utilizando um clipe de papel ou um alfinete.",

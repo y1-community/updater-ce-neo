@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Wo xa a kolon wo xa {model} bara kana a man bara kana - na xanbi wo xa Next din.",
  "flash_connect_prompt_power": "Wo xa a kolon wo xa {model} bara kana a man bara kana - na xanbi wo xa Next din.",
  "flash_connect_prompt_mtk": "Wo xa a kolon wo xa {model} na USB nan kui - na xanbi wo xa Next din.",
- "flash_connect_paperclip_prompt": "Marasi: Wo xa masini kana wo xa butOn nOxunxi din naxan na wo tuli matide sEti ma a nun kEdi xa na mu pin.",
+ "flash_connect_paperclip_prompt": "Marasi: Wo xa masini kana wo xa butOn nOxunxi din naxan na wo tuli matide sEti ma a nun kEdi xa na mu pin. {model}",
  "flash_connect_paperclip_prompt_a5": "Marasi: Wo xa A5 kana wo xa butOn nOxunxi din naxan na butOn sEti sEti ma a nun klip naxan na kEdi kui xa na mu pin.",
  "flash_connect_failed_hint": "{model} mu fama lan de? Wo yi fe mato: Wo xa USB ba, wo xa paper clip yusi xa na mu pin wo xa reset butOn din, na xanbi wo xa USB kable ra gbilen.",
  "flash_paperclip_hint": "Wo nOma wo xa {model} raxande a birin na wo na butOn nOxunxi din wo xa kEdi nun USB tagi wo xa paperclip xa na mu pin.",

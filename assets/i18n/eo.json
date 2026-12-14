@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Bonvolu certigi, ke via {model} estas malŝaltita kaj malkonektita - tiam premu Sekvan.",
  "flash_connect_prompt_power": "Bonvolu certigi, ke via {model} estas malŝaltita kaj malkonektita - tiam premu Sekvan.",
  "flash_connect_prompt_mtk": "Bonvolu certigi, ke via {model} estas konektita per USB - tiam premu Sekvan.",
- "flash_connect_paperclip_prompt": "Konsileto: Malŝaltu la aparaton premante la kaŝitan butonon apud la kapaŭskultilo per klapo aŭ pinglo.",
+ "flash_connect_paperclip_prompt": "Konsileto: Malŝaltu la aparaton premante la kaŝitan butonon apud la kapaŭskultilo per klapo aŭ pinglo. {model}",
  "flash_connect_paperclip_prompt_a5": "Konsilo: Malŝaltu vian A5 premante la kaŝitan butonon apud la ŝaltilbutono per klipo uzante paperklipon aŭ pinglon.",
  "flash_connect_failed_hint": "{model} ne konektos? Provu ĉi tion: Malkonektu la USB-on, uzu paperklipon aŭ pinglon por premi la restarigi butonon, tiam konektu la USB-kablon denove.",
  "flash_paperclip_hint": "Vi povas tute malŝalti vian {model} premante la kaŝitan butonon inter la aŭdiloj kaj USB-havenoj per paperklipo aŭ pinglo.",

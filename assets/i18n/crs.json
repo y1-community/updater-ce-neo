@@ -381,7 +381,7 @@
  "flash_connect_prompt": "silvouple fer sir ki ou {model} i tennyen e dekonekte - apre pez Next.",
  "flash_connect_prompt_power": "silvouple fer sir ki ou {model} i tennyen e dekonekte - apre pez Next.",
  "flash_connect_prompt_mtk": "silvouple fer sir ki ou {model} i konekte par USB - apre pez Next.",
- "flash_connect_paperclip_prompt": "konsey: tenny sa laparey par pez sa bouton kasyet obor priz kas avek en klip oubyen en pin.",
+ "flash_connect_paperclip_prompt": "konsey: tenny sa laparey par pez sa bouton kasyet obor priz kas avek en klip oubyen en pin. {model}",
  "flash_connect_paperclip_prompt_a5": "konsey: tenny ou A5 par pez lo bouton kasyet obor bouton avek en klip an servan en klip oubyen en pin..",
  "flash_connect_failed_hint": "{model} pa pou konekte? esey sa: dekonekte USB, servi en klip oubyen pin pou pez bouton reset, apre konekte kab USB ankor.",
  "flash_paperclip_hint": "ou kapab konpletman tenny ou {model} par pez sa bouton kasyet ant sa kask ek bann port USB an servan en klip papye oubyen en pin.",

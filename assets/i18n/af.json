@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Maak asseblief seker jou {model} is afgeskakel en ontkoppel - druk dan Volgende.",
  "flash_connect_prompt_power": "Maak asseblief seker jou {model} is afgeskakel en ontkoppel - druk dan Volgende.",
  "flash_connect_prompt_mtk": "Maak asseblief seker dat jou {model} met USB gekoppel is - druk dan Volgende.",
- "flash_connect_paperclip_prompt": "Wenk: Skakel die toestel af deur die versteekte knoppie langs die koptelefoonaansluiting met 'n skuifspeld of pen te druk.",
+ "flash_connect_paperclip_prompt": "Wenk: Skakel die toestel af deur die versteekte knoppie langs die koptelefoonaansluiting met 'n skuifspeld of pen te druk. {model}",
  "flash_connect_paperclip_prompt_a5": "Wenk: Skakel jou A5 af deur die versteekte knoppie langs die aan / uit-knoppie te druk met 'n clip met 'n skuifspeld of pen.",
  "flash_connect_failed_hint": "{model} sal nie koppel nie? Probeer dit: Ontkoppel die USB, gebruik 'n skuifspeld of pen om die terugstelknoppie te druk en koppel dan weer die USB-kabel.",
  "flash_paperclip_hint": "Jy kan jou {model} heeltemal afskakel deur die versteekte knoppie tussen die koptelefoon en USB-poorte te druk met 'n skuifspeld of pen.",

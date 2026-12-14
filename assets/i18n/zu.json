@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Sicela uqinisekise ukuthi i-{model} yakho ivaliwe futhi ayixhunyiwe - bese ucindezela okuthi Okulandelayo.",
  "flash_connect_prompt_power": "Sicela uqinisekise ukuthi i-{model} yakho ivaliwe futhi ayixhunyiwe - bese ucindezela okuthi Okulandelayo.",
  "flash_connect_prompt_mtk": "Sicela uqinisekise ukuthi i-{model} yakho ixhunywe nge-USB - bese ucindezela okuthi Okulandelayo.",
- "flash_connect_paperclip_prompt": "Ithiphu: Vala idivayisi ngokucindezela inkinobho efihliwe eduze kwe-headphone jack nge-paperclip noma iphinikhodi.",
+ "flash_connect_paperclip_prompt": "Ithiphu: Vala idivayisi ngokucindezela inkinobho efihliwe eduze kwe-headphone jack nge-paperclip noma iphinikhodi. {model}",
  "flash_connect_paperclip_prompt_a5": "Ithiphu: Vala i-A5 yakho ngokucindezela inkinobho efihliwe eduze kwenkinobho yamandla ngesiqeshana usebenzisa i-paperclip noma iphini.",
  "flash_connect_failed_hint": "{model} ngeke ixhume? Zama lokhu: Nqamula i-USB, sebenzisa i-paperclip noma iphinikhodi ukuze ucindezele inkinobho yokusetha kabusha, bese uxhuma ikhebula le-USB futhi.",
  "flash_paperclip_hint": "Ungakwazi ukucisha ngokuphelele {model} yakho ngokucindezela inkinobho efihliwe phakathi kwe-headphone nezimbobo ze-USB usebenzisa i-paperclip noma iphinikhodi.",

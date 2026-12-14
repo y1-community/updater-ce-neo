@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Pastèaghi {model} panèka èpatè'è bân èpotong - terros pencet Saterrossa.",
  "flash_connect_prompt_power": "Pastèaghi {model} panèka èpatè'è bân èpotong - terros pencet Saterrossa.",
  "flash_connect_prompt_mtk": "Pastèaghi {model} panèka èsambhung sareng USB - terros pencet Saterrossa.",
- "flash_connect_paperclip_prompt": "Tip: Mate'è perangkat kalabân mencet tombol sè èsèmpen è seddi'na jack headphone kalabân penjepit kertas otabâ pin.",
+ "flash_connect_paperclip_prompt": "Tip: Mate'è perangkat kalabân mencet tombol sè èsèmpen è seddi'na jack headphone kalabân penjepit kertas otabâ pin. {model}",
  "flash_connect_paperclip_prompt_a5": "Tip: Mate'è A5 kalabân mencet tombol sè èsèmpen è seddi'na tombol power kalabân klip ngangghuy penjepit kertas otabâ pin..",
  "flash_connect_failed_hint": "{model} ta' nyambung? Coba': Cabut USB, ghunaaghi penjepit kertas otabâ pin kaangghuy mencet tombol reset, terros sambung polè kabel USB.",
  "flash_paperclip_hint": "Sampèyan bisa mate'è {model} kalabân mencet tombol sè èsèmpen è antarana headphone bân port USB ngangghuy penjepit kertas otabâ pin.",

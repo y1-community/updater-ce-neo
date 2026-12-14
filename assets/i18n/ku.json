@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Ji kerema xwe pê ewle bine ku {model}-ya we tê veqetandin û veqetandin - paşê pêl Next bike.",
  "flash_connect_prompt_power": "Ji kerema xwe pê ewle bine ku {model}-ya we tê veqetandin û veqetandin - paşê pêl Next bike.",
  "flash_connect_prompt_mtk": "Ji kerema xwe pê ewle bine ku {model}-ya we bi USB-yê ve girêdayî ye - paşê pêl Next bikin.",
- "flash_connect_paperclip_prompt": "Serişte: Bi tikandina bişkoka veşartî ya li tenişta têlefonê bi kaxezek an pîneyê ve amûrê qut bikin.",
+ "flash_connect_paperclip_prompt": "Serişte: Bi tikandina bişkoka veşartî ya li tenişta têlefonê bi kaxezek an pîneyê ve amûrê qut bikin. {model}",
  "flash_connect_paperclip_prompt_a5": "Serişte: A5-a xwe bi tikandina bişkojka veşartî ya li kêleka bişkoja hêzê bi klîkek bi karanîna kaxezek an pinek veqetînin.",
  "flash_connect_failed_hint": "{model} nayê girêdan? Vê biceribînin: USB-yê veqetînin, kaxezek an pinek bikar bînin da ku bişkoja vesazkirinê bikirtînin, dûv re dîsa kabloya USB-ê girêdin.",
  "flash_paperclip_hint": "Hûn dikarin {model}-ya xwe bi tevahî bi tikandina bişkojka veşartî ya di navbera benderên headphone û USB-ê de bi karanîna kaxezek an pinek veqetînin.",
