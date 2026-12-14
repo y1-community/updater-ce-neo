@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Gakktu úr skugga um að slökkt sé á {model} og aftengt - ýttu svo á Next.",
  "flash_connect_prompt_power": "Gakktu úr skugga um að slökkt sé á {model} og aftengt - ýttu svo á Next.",
  "flash_connect_prompt_mtk": "Gakktu úr skugga um að {model} þinn sé tengdur með USB - ýttu svo á Next.",
- "flash_connect_paperclip_prompt": "Ábending: Slökktu á tækinu með því að ýta á falda hnappinn við hlið heyrnartólstengsins með bréfaklemmu eða nælu.",
+ "flash_connect_paperclip_prompt": "Ábending: Slökktu á tækinu með því að ýta á falda hnappinn við hlið heyrnartólstengsins með bréfaklemmu eða nælu. {model}",
  "flash_connect_paperclip_prompt_a5": "Ábending: Slökktu á A5 með því að ýta á falda hnappinn við hliðina á rofanum með klemmu með því að nota bréfaklemmu eða nælu.",
  "flash_connect_failed_hint": "{model} mun ekki tengjast? Prófaðu þetta: Aftengdu USB, notaðu bréfaklemmu eða pinna til að ýta á endurstillingarhnappinn og tengdu síðan USB snúruna aftur.",
  "flash_paperclip_hint": "Þú getur slökkt alveg á {model} með því að ýta á falda hnappinn á milli heyrnartólanna og USB tengisins með því að nota bréfaklemmu eða pinna.",

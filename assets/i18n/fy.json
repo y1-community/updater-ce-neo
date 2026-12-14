@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Soargje derfoar dat jo {model} is útskeakele en loskeppele - druk dan op Folgjende.",
  "flash_connect_prompt_power": "Soargje derfoar dat jo {model} is útskeakele en loskeppele - druk dan op Folgjende.",
  "flash_connect_prompt_mtk": "Soargje derfoar dat jo {model} ferbûn is mei USB - druk dan op Folgjende.",
- "flash_connect_paperclip_prompt": "Tip: Skeakelje it apparaat út troch op de ferburgen knop neist de koptelefoanjack te drukken mei in paperclip of pin.",
+ "flash_connect_paperclip_prompt": "Tip: Skeakelje it apparaat út troch op de ferburgen knop neist de koptelefoanjack te drukken mei in paperclip of pin. {model}",
  "flash_connect_paperclip_prompt_a5": "Tip: Skeakelje jo A5 út troch op de ferburgen knop njonken de oan / út-knop te drukken mei in klip mei in paperclip of pin.",
  "flash_connect_failed_hint": "{model} sil gjin ferbining meitsje? Besykje dit: Ontkoppel de USB, brûk in paperclip of pin om op de resetknop te drukken, en ferbine dan de USB-kabel opnij.",
  "flash_paperclip_hint": "Jo kinne jo {model} folslein útskeakelje troch op de ferburgen knop te drukken tusken de koptelefoan- en USB-poarten mei in paperclip of pin.",

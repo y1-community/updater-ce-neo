@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Gitt w.e.g. sécher datt Ären {model} ausgeschalt an ofgeschalt ass - da dréckt Next.",
  "flash_connect_prompt_power": "Gitt w.e.g. sécher datt Ären {model} ausgeschalt an ofgeschalt ass - da dréckt Next.",
  "flash_connect_prompt_mtk": "Gitt w.e.g. sécher datt Ären {model} iwwer USB verbonnen ass - da dréckt op Next.",
- "flash_connect_paperclip_prompt": "Tipp: Maacht den Apparat aus andeems Dir de verstoppte Knäppchen nieft dem Kopfhörerjack mat engem Pabeierclip oder Pin dréckt.",
+ "flash_connect_paperclip_prompt": "Tipp: Maacht den Apparat aus andeems Dir de verstoppte Knäppchen nieft dem Kopfhörerjack mat engem Pabeierclip oder Pin dréckt. {model}",
  "flash_connect_paperclip_prompt_a5": "Tipp: Maacht Ären A5 aus andeems Dir de verstoppte Knäppchen nieft dem Power Button dréckt mat engem Clip mat engem Pabeierclip oder Pin.",
  "flash_connect_failed_hint": "{model} wäert net konnektéieren? Probéiert dëst: Trennt den USB, benotzt e Pabeierclip oder Pin fir de Reset Knäppchen ze drécken, da verbënnt den USB Kabel erëm.",
  "flash_paperclip_hint": "Dir kënnt Ären {model} komplett ausschalten andeems Dir de verstoppte Knäppchen tëscht den Kopfhörer an USB Ports mat engem Pabeierclip oder Pin dréckt.",

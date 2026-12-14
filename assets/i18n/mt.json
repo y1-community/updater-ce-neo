@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Jekk jogħġbok kun żgur li {model} tiegħek huwa mitfi u skonnettjat - imbagħad agħfas Li jmiss.",
  "flash_connect_prompt_power": "Jekk jogħġbok kun żgur li {model} tiegħek huwa mitfi u skonnettjat - imbagħad agħfas Li jmiss.",
  "flash_connect_prompt_mtk": "Jekk jogħġbok kun żgur li {model} tiegħek hija konnessa permezz tal-USB - imbagħad agħfas Li jmiss.",
- "flash_connect_paperclip_prompt": "Tip: Itfi l-apparat billi tagħfas il-buttuna moħbija ħdejn il-jack tal-headphones bi paperclip jew pin.",
+ "flash_connect_paperclip_prompt": "Tip: Itfi l-apparat billi tagħfas il-buttuna moħbija ħdejn il-jack tal-headphones bi paperclip jew pin. {model}",
  "flash_connect_paperclip_prompt_a5": "Tip: Itfi l-A5 tiegħek billi tagħfas il-buttuna moħbija ħdejn il-buttuna tal-enerġija bi klipp billi tuża paperclip jew pin.",
  "flash_connect_failed_hint": "{model} mhux se jgħaqqad? Ipprova dan: Skonnettja l-USB, uża paperclip jew pin biex tagħfas il-buttuna reset, imbagħad erġa' qabbad il-kejbil USB.",
  "flash_paperclip_hint": "Tista 'titfi kompletament il-{model} tiegħek billi tagħfas il-buttuna moħbija bejn il-headphone u l-portijiet tal-USB billi tuża paperclip jew pin.",

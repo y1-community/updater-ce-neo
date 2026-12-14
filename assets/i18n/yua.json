@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Béet asegurar ku u u {model} táan apagado yéetel desconectado - ts'o'okole' pulse Next.",
  "flash_connect_prompt_power": "Béet asegurar ku u u {model} táan apagado yéetel desconectado - ts'o'okole' pulse Next.",
  "flash_connect_prompt_mtk": "Béet asegurar ku u u {model} táan conectado tumen USB - ts'o'okole' pulse Next.",
- "flash_connect_paperclip_prompt": "Tsolxikin: Tu'upul le dispositivo pulsando le botón oculto tu tséel le conector auriculares yéetel juntúul clip ju'un wa pin.",
+ "flash_connect_paperclip_prompt": "Tsolxikin: Tu'upul le dispositivo pulsando le botón oculto tu tséel le conector auriculares yéetel juntúul clip ju'un wa pin. {model}",
  "flash_connect_paperclip_prompt_a5": "Tsolxikin: Tu'upul a A5 pulsando le botón oculto tu tséel le botón t'abik yéetel juntúul clip usando jump'éel clip ju'un wa pin..",
  "flash_connect_failed_hint": "{model} ma' kun conectar? Beet le je'ela': Desconecte le USB, meyaj juntúul clip ju'un wa pin utia'al u presionar le botón restablecimiento, ts'o'okole' conecte le cable USB tu ka'atéen.",
  "flash_paperclip_hint": "Je'el u páajtal a tu'upul a {model} tumen pulsar le botón oculto ichil le auriculares yéetel le puertos USB usando jump'éel clip ju'un wa pin.",

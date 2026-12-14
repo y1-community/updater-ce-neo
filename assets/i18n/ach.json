@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Nen ni {model} ni tye ma ki neko ki dong ki kwanyo - ki dong dii Next.",
  "flash_connect_prompt_power": "Nen ni {model} ni tye ma ki neko ki dong ki kwanyo - ki dong dii Next.",
  "flash_connect_prompt_mtk": "Nen ni {model} ni ki keto i USB - ki dong dii Next.",
- "flash_connect_paperclip_prompt": "Kony: Neko mac ki i cim ni ki dii bute ma ki kano ma tye i nget kama ki keto iye cim ki gin ma ki mako kwede karatac onyo gin ma ki lwongo ni pin.",
+ "flash_connect_paperclip_prompt": "Kony: Neko mac ki i cim ni ki dii bute ma ki kano ma tye i nget kama ki keto iye cim ki gin ma ki mako kwede karatac onyo gin ma ki lwongo ni pin. {model}",
  "flash_connect_paperclip_prompt_a5": "Kony: Neko A5 ni ki dii bute ma ki kano ma tye i nget bute me teko ki gin ma ki mako kwede ki gin ma ki lwongo ni paperclip onyo pin..",
  "flash_connect_failed_hint": "{model} pe obi kubbe? Tem timo man: Kwany USB ni, tii ki gin ma ki lwongo ni paperclip onyo pin me dii bute me dwoko cen, ki dong i lok USB ni odoco.",
  "flash_paperclip_hint": "Itwero neko {model} ni woko ki dii bute ma ki kano i kin cim ki USB kun itiyo ki gin ma ki lwongo ni paperclip onyo pin.",

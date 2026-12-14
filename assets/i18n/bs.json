@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Provjerite je li vaš {model} isključen i isključen - zatim pritisnite Next.",
  "flash_connect_prompt_power": "Provjerite je li vaš {model} isključen i isključen - zatim pritisnite Next.",
  "flash_connect_prompt_mtk": "Provjerite je li vaš {model} povezan putem USB-a - zatim pritisnite Next.",
- "flash_connect_paperclip_prompt": "Savjet: Isključite uređaj pritiskom na skriveno dugme pored priključka za slušalice pomoću spajalice ili igle.",
+ "flash_connect_paperclip_prompt": "Savjet: Isključite uređaj pritiskom na skriveno dugme pored priključka za slušalice pomoću spajalice ili igle. {model}",
  "flash_connect_paperclip_prompt_a5": "Savjet: Isključite svoj A5 pritiskom na skriveno dugme pored dugmeta za napajanje sa kopčom pomoću spajalice ili igle.",
  "flash_connect_failed_hint": "{model} se neće povezati? Pokušajte ovo: Isključite USB, pomoću spajalice ili igle pritisnite dugme za resetovanje, a zatim ponovo povežite USB kabl.",
  "flash_paperclip_hint": "Možete potpuno isključiti svoj {model} pritiskom na skriveno dugme između slušalica i USB portova pomoću spajalice ili igle.",

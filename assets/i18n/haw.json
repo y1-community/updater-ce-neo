@@ -381,7 +381,7 @@
  "flash_connect_prompt": "E ʻoluʻolu e hoʻopaʻa ʻia kāu {model} a hemo - a laila kaomi i ka Next.",
  "flash_connect_prompt_power": "E ʻoluʻolu e hoʻopaʻa ʻia kāu {model} a hemo - a laila kaomi i ka Next.",
  "flash_connect_prompt_mtk": "E ʻoluʻolu e hoʻopili i kāu {model} e USB - a laila kaomi Next.",
- "flash_connect_paperclip_prompt": "Manaʻo kōkua: E hoʻopau i ka hāmeʻa ma ke kaomi ʻana i ke pihi huna ma ka ʻaoʻao o ka jack headphone me kahi paʻi pepa a i ʻole ka pine.",
+ "flash_connect_paperclip_prompt": "Manaʻo kōkua: E hoʻopau i ka hāmeʻa ma ke kaomi ʻana i ke pihi huna ma ka ʻaoʻao o ka jack headphone me kahi paʻi pepa a i ʻole ka pine. {model}",
  "flash_connect_paperclip_prompt_a5": "Manaʻo kōkua: E hoʻopau i kāu A5 ma ke kaomi ʻana i ke pihi huna ma ka ʻaoʻao o ke pihi mana me kahi kiʻi e hoʻohana ana i kahi paʻi pepa a pine paha.",
  "flash_connect_failed_hint": "{model} ʻaʻole pili? E ho'āʻo i kēia: E hoʻokaʻawale i ke USB, e hoʻohana i ka ʻili pepa a i ʻole ka pine e kaomi i ke pihi hoʻihoʻi hou, a laila hoʻohui hou i ke kaula USB.",
  "flash_paperclip_hint": "Hiki iā ʻoe ke hoʻopau i kāu {model} ma ke kaomi ʻana i ke pihi huna ma waena o ke poʻo poʻo a me nā awa USB me ka hoʻohana ʻana i kahi paʻi pepa a pine paha.",

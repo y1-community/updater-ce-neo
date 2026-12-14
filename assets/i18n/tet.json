@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Favor asegura katak ita-boot nia {model} mate no desligadu - hafoin hanehan Tuirmai.",
  "flash_connect_prompt_power": "Favor asegura katak ita-boot nia {model} mate no desligadu - hafoin hanehan Tuirmai.",
  "flash_connect_prompt_mtk": "Favor asegura katak ita-boot nia {model} ligadu liuhosi USB - hafoin hanehan Tuirmai.",
- "flash_connect_paperclip_prompt": "Dika: Hamate dispozitivu hodi hanehan botaun subar iha jack fone tilun nian sorin ho klip ka alfinete.",
+ "flash_connect_paperclip_prompt": "Dika: Hamate dispozitivu hodi hanehan botaun subar iha jack fone tilun nian sorin ho klip ka alfinete. {model}",
  "flash_connect_paperclip_prompt_a5": "Dika: Hamate Ita-boot nia A5 hodi hanehan botaun subar iha botaun enerjia nia sorin ho klip ida uza klip ka pin..",
  "flash_connect_failed_hint": "{model} sei la liga? Koko ida-ne'e: Hasai USB, uza klip ka pin hodi hanehan butaun reset, hafoin liga fali kabel USB.",
  "flash_paperclip_hint": "Ita-boot bele hamate kompletamente ita-boot nia {model} hodi hanehan botaun subar entre fone tilun no porta USB uza klip ka pin.",

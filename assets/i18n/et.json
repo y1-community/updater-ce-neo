@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Veenduge, et teie {model} on välja lülitatud ja lahti ühendatud – seejärel vajutage nuppu Edasi.",
  "flash_connect_prompt_power": "Veenduge, et teie {model} on välja lülitatud ja lahti ühendatud – seejärel vajutage nuppu Edasi.",
  "flash_connect_prompt_mtk": "Veenduge, et teie {model} on USB kaudu ühendatud – seejärel vajutage nuppu Edasi.",
- "flash_connect_paperclip_prompt": "Nõuanne. Lülitage seade välja, vajutades kirjaklambri või nööpnõelaga kõrvaklappide pesa kõrval olevat peidetud nuppu.",
+ "flash_connect_paperclip_prompt": "Nõuanne. Lülitage seade välja, vajutades kirjaklambri või nööpnõelaga kõrvaklappide pesa kõrval olevat peidetud nuppu. {model}",
  "flash_connect_paperclip_prompt_a5": "Näpunäide. Lülitage oma A5 välja, vajutades klambriga toitenupu kõrval olevat peidetud nuppu, kasutades kirjaklambrit või nööpnõela.",
  "flash_connect_failed_hint": "{model} ei saa ühendust? Proovige seda: ühendage USB lahti, vajutage lähtestusnupule kirjaklambri või nööpnõelaga, seejärel ühendage USB-kaabel uuesti.",
  "flash_paperclip_hint": "Saate oma {model} täielikult välja lülitada, vajutades kirjaklambri või nööpnõelaga kõrvaklappide ja USB-pordi vahel olevat peidetud nuppu.",

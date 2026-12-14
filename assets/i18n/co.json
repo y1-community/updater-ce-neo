@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Per piacè assicuratevi chì u vostru {model} hè spenta è disconnected - dopu appughjà Next.",
  "flash_connect_prompt_power": "Per piacè assicuratevi chì u vostru {model} hè spenta è disconnected - dopu appughjà Next.",
  "flash_connect_prompt_mtk": "Per piacè assicuratevi chì u vostru {model} hè cunnessu da USB - dopu appughjà Next.",
- "flash_connect_paperclip_prompt": "Cunsigliu: Spegne u dispusitivu premendu u buttone oculatu accantu à u jack per l'auriculare cù un clip o pin.",
+ "flash_connect_paperclip_prompt": "Cunsigliu: Spegne u dispusitivu premendu u buttone oculatu accantu à u jack per l'auriculare cù un clip o pin. {model}",
  "flash_connect_paperclip_prompt_a5": "Cunsigliu: Spegnete u vostru A5 premendu u buttone nascostu accantu à u buttone di putenza cù un clip cù un clip o un pin.",
  "flash_connect_failed_hint": "{model} ùn si cunnetta micca? Pruvate questu: Disconnect u USB, aduprate un clip o pin per appughjà u buttone di resettore, dopu cunnette u cable USB di novu.",
  "flash_paperclip_hint": "Pudete spegne completamente u vostru {model} pressu u buttone oculatu trà l'auriculare è i porti USB cù un clip o pin.",

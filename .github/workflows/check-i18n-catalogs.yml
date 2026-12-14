@@ -1,0 +1,35 @@
+name: Check translation catalogs
+
+# Reports per-locale coverage. Fails only when a catalog is not valid JSON,
+# a value is not a string, or a translation drops or rewrites a placeholder
+# name, URL, link target, or markup tag. Missing translations do not fail
+# the job. App-owned HTML is checked for lang, dir, and img alt. vendor/
+# and tools/ are third-party help and are not part of this check.
+#
+# No secrets, no third-party translation API, contents: read only.
+# Same shape as the catalog checks in Innioasis-Updater and InnioasisY1Themes.
+
+on:
+  pull_request:
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  catalogs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check catalogs
+        run: python3 scripts/i18n/check_catalogs.py

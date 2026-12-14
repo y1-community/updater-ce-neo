@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Įsitikinkite, kad {model} yra išjungtas ir atjungtas, tada paspauskite Kitas.",
  "flash_connect_prompt_power": "Įsitikinkite, kad {model} yra išjungtas ir atjungtas, tada paspauskite Kitas.",
  "flash_connect_prompt_mtk": "Įsitikinkite, kad {model} yra prijungtas per USB, tada paspauskite Kitas.",
- "flash_connect_paperclip_prompt": "Patarimas: išjunkite įrenginį paspausdami paslėptą mygtuką, esantį šalia ausinių lizdo, naudodami sąvaržėlę arba kaištį.",
+ "flash_connect_paperclip_prompt": "Patarimas: išjunkite įrenginį paspausdami paslėptą mygtuką, esantį šalia ausinių lizdo, naudodami sąvaržėlę arba kaištį. {model}",
  "flash_connect_paperclip_prompt_a5": "Patarimas: išjunkite A5 paspausdami paslėptą mygtuką šalia maitinimo mygtuko su segtuku, naudodami sąvaržėlę arba segtuką.",
  "flash_connect_failed_hint": "{model} neprisijungs? Išbandykite tai: atjunkite USB, sąvaržėlę arba kaištį paspauskite atstatymo mygtuką, tada vėl prijunkite USB kabelį.",
  "flash_paperclip_hint": "Galite visiškai išjungti {model} paspausdami paslėptą mygtuką tarp ausinių ir USB prievadų naudodami sąvaržėlę arba kaištį.",

@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Iltimos, {model} oʻchirilgan va uzilganligiga ishonch hosil qiling va keyin “Keyingi” tugmasini bosing.",
  "flash_connect_prompt_power": "Iltimos, {model} oʻchirilgan va uzilganligiga ishonch hosil qiling va keyin “Keyingi” tugmasini bosing.",
  "flash_connect_prompt_mtk": "Iltimos, {model} qurilmangiz USB orqali ulanganligiga ishonch hosil qiling va keyin “Keyingi” tugmasini bosing.",
- "flash_connect_paperclip_prompt": "Maslahat: Qog'oz qisqichi yoki pin yordamida eshitish vositasi uyasi yonidagi yashirin tugmani bosib qurilmani o'chiring.",
+ "flash_connect_paperclip_prompt": "Maslahat: Qog'oz qisqichi yoki pin yordamida eshitish vositasi uyasi yonidagi yashirin tugmani bosib qurilmani o'chiring. {model}",
  "flash_connect_paperclip_prompt_a5": "Maslahat: Qog'oz qisqichi yoki pin yordamida qisqich bilan quvvat tugmasi yonidagi yashirin tugmani bosib, A5-ni o'chiring.",
  "flash_connect_failed_hint": "{model} ulanmayaptimi? Buni sinab ko'ring: USB ni ajratib oling, qayta o'rnatish tugmasini bosish uchun qog'oz qisqichi yoki ignadan foydalaning, so'ngra USB kabelini qayta ulang.",
  "flash_paperclip_hint": "Qog'oz qisqichi yoki pin yordamida naushnik va USB portlari orasidagi yashirin tugmani bosish orqali {model}-ni butunlay o'chirib qo'yishingiz mumkin.",

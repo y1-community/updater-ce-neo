@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Thov xyuas kom tseeb tias koj {model} yog powered-off thiab disconnected - ces nias Next.",
  "flash_connect_prompt_power": "Thov xyuas kom tseeb tias koj {model} yog powered-off thiab disconnected - ces nias Next.",
  "flash_connect_prompt_mtk": "Thov xyuas kom koj {model} txuas nrog USB - tom qab ntawd nias Next.",
- "flash_connect_paperclip_prompt": "Tswv yim: Fais fab tawm lub cuab yeej los ntawm nias lub khawm zais ntawm ib sab ntawm lub mloog pob ntseg nrog ib daim ntawv clip lossis tus pin.",
+ "flash_connect_paperclip_prompt": "Tswv yim: Fais fab tawm lub cuab yeej los ntawm nias lub khawm zais ntawm ib sab ntawm lub mloog pob ntseg nrog ib daim ntawv clip lossis tus pin. {model}",
  "flash_connect_paperclip_prompt_a5": "Tswv yim: Fais fab tawm koj lub A5 los ntawm nias lub khawm zais ntawm ib sab ntawm lub hwj chim khawm nrog ib daim clip siv daim ntawv clip lossis tus pin..",
  "flash_connect_failed_hint": "{model} yuav tsis txuas? Sim ua qhov no: Disconnect lub USB, siv ib daim ntawv clip los yog tus pin los nias lub pob pib dua, ces txuas lub USB cable dua.",
  "flash_paperclip_hint": "Koj tuaj yeem ua kom lub zog tawm ntawm koj {model} los ntawm nias lub pob zais ntawm lub mloog pob ntseg thiab USB chaw nres nkoj siv daim ntawv clip lossis tus pin.",

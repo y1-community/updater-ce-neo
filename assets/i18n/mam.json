@@ -381,7 +381,7 @@
  "flash_connect_prompt": "B´a´n tu´n tok tq´o´n twitza ti´j qa aju {model} t-xi t-xupin ex t-xi t-ximan - exttzen tz´okx t-xo´na Next.",
  "flash_connect_prompt_power": "B´a´n tu´n tok tq´o´n twitza ti´j qa aju {model} t-xi t-xupin ex t-xi t-ximan - exttzen tz´okx t-xo´na Next.",
  "flash_connect_prompt_mtk": "B´a´n tu´n tok tq´o´n twitza ti´j qa aju {model} t-xi tmojb´an tib´ tuk´il USB - exttzen tz´okx t-xo´na Next.",
- "flash_connect_paperclip_prompt": "Tb´anil: Q´onk t-xew aju´ t-xaq u´j aj t-xi ttzyu´na aju´ botón ewin ttxlaj t-xaq auriculares tuk´e jun clip moqa jun pin.",
+ "flash_connect_paperclip_prompt": "Tb´anil: Q´onk t-xew aju´ t-xaq u´j aj t-xi ttzyu´na aju´ botón ewin ttxlaj t-xaq auriculares tuk´e jun clip moqa jun pin. {model}",
  "flash_connect_paperclip_prompt_a5": "Tb´anil: Q´onk t-xew A5 tu´n t-xi ttzyu´na aju botón ewan ttxlaj botón te q´aq´ tuk´e jun clip tuk´e jun clip te u´j moqa jun pin.",
  "flash_connect_failed_hint": "{model} mya n-chi b´et? B´inchama jlu: tz´el tpa´na aju USB, b´a´n tu´n tajb´en jun clip te u´j moqa jun pin tu´n t-xi ttzyu´na aju botón te reset, extzun tz´okx t-xo´na juntl maj aju cable USB.",
  "flash_paperclip_hint": "B´a´n t-xi t-ximana tkyaqil t-xew {model} tu´n t-xi ttzyu´na aju botón ewan kyxol auriculares ex qe puertos USB tuk´il jun clip moqa jun pin.",

@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Ju lutemi sigurohuni që {model} juaj të jetë i fikur dhe i shkëputur - më pas shtypni Next.",
  "flash_connect_prompt_power": "Ju lutemi sigurohuni që {model} juaj të jetë i fikur dhe i shkëputur - më pas shtypni Next.",
  "flash_connect_prompt_mtk": "Sigurohuni që {model} juaj të jetë i lidhur me USB - më pas shtypni Next.",
- "flash_connect_paperclip_prompt": "Këshillë: Fikni pajisjen duke shtypur butonin e fshehur pranë folesë së kufjeve me një kapëse letre ose kunj.",
+ "flash_connect_paperclip_prompt": "Këshillë: Fikni pajisjen duke shtypur butonin e fshehur pranë folesë së kufjeve me një kapëse letre ose kunj. {model}",
  "flash_connect_paperclip_prompt_a5": "Këshillë: Fikni A5-në tuaj duke shtypur butonin e fshehur pranë butonit të energjisë me një kapëse duke përdorur një kapëse letre ose kunj.",
  "flash_connect_failed_hint": "{model} nuk do të lidhet? Provoni këtë: Shkëputni USB-në, përdorni një kapëse letre ose një kunj për të shtypur butonin e rivendosjes dhe më pas lidhni përsëri kabllon USB.",
  "flash_paperclip_hint": "Mund ta fikni plotësisht {model} tuaj duke shtypur butonin e fshehur midis kufjeve dhe portave USB duke përdorur një kapëse letre ose kunj.",

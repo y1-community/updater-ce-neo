@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Prepričajte se, da je vaš {model} izklopljen in odklopljen - nato pritisnite Naprej.",
  "flash_connect_prompt_power": "Prepričajte se, da je vaš {model} izklopljen in odklopljen - nato pritisnite Naprej.",
  "flash_connect_prompt_mtk": "Prepričajte se, da je vaš {model} povezan prek USB-ja - nato pritisnite Naprej.",
- "flash_connect_paperclip_prompt": "Nasvet: Izklopite napravo tako, da s sponko za papir ali buciko pritisnete skriti gumb poleg priključka za slušalke.",
+ "flash_connect_paperclip_prompt": "Nasvet: Izklopite napravo tako, da s sponko za papir ali buciko pritisnete skriti gumb poleg priključka za slušalke. {model}",
  "flash_connect_paperclip_prompt_a5": "Nasvet: Izklopite svoj A5 tako, da pritisnete skriti gumb poleg gumba za vklop s sponko s sponko za papir ali žebljičkom.",
  "flash_connect_failed_hint": "{model} se ne poveže? Poskusite to: odklopite USB, s sponko za papir ali buciko pritisnite gumb za ponastavitev, nato znova priključite kabel USB.",
  "flash_paperclip_hint": "{model} lahko popolnoma izklopite tako, da s sponko za papir ali zatičem pritisnete skriti gumb med vrati za slušalke in USB.",

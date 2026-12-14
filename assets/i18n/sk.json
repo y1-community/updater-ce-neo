@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Uistite sa, že váš {model} je vypnutý a odpojený - potom stlačte Ďalej.",
  "flash_connect_prompt_power": "Uistite sa, že váš {model} je vypnutý a odpojený - potom stlačte Ďalej.",
  "flash_connect_prompt_mtk": "Uistite sa, že váš {model} je pripojený cez USB – potom stlačte Ďalej.",
- "flash_connect_paperclip_prompt": "Tip: Vypnite zariadenie stlačením skrytého tlačidla vedľa konektora pre slúchadlá pomocou kancelárskej sponky alebo špendlíka.",
+ "flash_connect_paperclip_prompt": "Tip: Vypnite zariadenie stlačením skrytého tlačidla vedľa konektora pre slúchadlá pomocou kancelárskej sponky alebo špendlíka. {model}",
  "flash_connect_paperclip_prompt_a5": "Tip: Vypnite A5 stlačením skrytého tlačidla vedľa tlačidla napájania pomocou spony pomocou kancelárskej sponky alebo špendlíka.",
  "flash_connect_failed_hint": "{model} sa nepripojí? Skúste toto: Odpojte USB, pomocou kancelárskej sponky alebo špendlíka stlačte tlačidlo Reset a potom znova pripojte kábel USB.",
  "flash_paperclip_hint": "Svoj {model} môžete úplne vypnúť stlačením skrytého tlačidla medzi portom pre slúchadlá a USB pomocou kancelárskej sponky alebo špendlíka.",

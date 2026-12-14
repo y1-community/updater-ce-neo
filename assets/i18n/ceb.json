@@ -381,7 +381,7 @@
  "flash_connect_prompt": "Palihug siguroha nga ang imong {model} gipalong ug giputol - dayon pindota ang Next.",
  "flash_connect_prompt_power": "Palihug siguroha nga ang imong {model} gipalong ug giputol - dayon pindota ang Next.",
  "flash_connect_prompt_mtk": "Palihug siguroha nga ang imong {model} konektado sa USB - unya pindota ang Next.",
- "flash_connect_paperclip_prompt": "Tip: I-off ang device pinaagi sa pagpindot sa hidden button sa tupad sa headphone jack gamit ang paperclip o pin.",
+ "flash_connect_paperclip_prompt": "Tip: I-off ang device pinaagi sa pagpindot sa hidden button sa tupad sa headphone jack gamit ang paperclip o pin. {model}",
  "flash_connect_paperclip_prompt_a5": "Tip: I-off ang imong A5 pinaagi sa pagpindot sa tinago nga buton tupad sa power button gamit ang clip gamit ang paperclip o pin.",
  "flash_connect_failed_hint": "{model} dili magkonektar? Sulayi kini: Idiskonekta ang USB, gamita ang paperclip o pin aron i-press ang reset button, unya isumpay pag-usab ang USB cable.",
  "flash_paperclip_hint": "Mahimo nimong bug-os nga mapalong ang imong {model} pinaagi sa pagpindot sa tinago nga buton tali sa headphone ug USB port gamit ang paperclip o pin.",
