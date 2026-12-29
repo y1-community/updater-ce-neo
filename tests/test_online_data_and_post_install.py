@@ -695,7 +695,7 @@ def test_keep_data_is_a_no_op_when_the_package_has_no_user_data(tmp_path):
     assert _write_scatter_preserving_data(scatter) is None
 
 
-def test_keep_data_checkbox_follows_userdata_detection(qapp):
+def test_keep_data_state_follows_userdata_detection_behind_the_question(qapp):
     from src.ui.flash_page import FlashPage
 
     page = FlashPage()
@@ -703,24 +703,27 @@ def test_keep_data_checkbox_follows_userdata_detection(qapp):
         page.set_has_userdata(False)
         assert page._keep_data_cb.isHidden()
 
-        # Detection alone is not the power-off prompt; the tick stays hidden.
+        # Detection alone is not the power-off prompt; state stays hidden.
         page.set_has_userdata(True, preserve_data_default=True)
         assert page._keep_data_cb.isHidden()
         assert page._keep_data_cb.isChecked()
 
+        # The power-off prompt asks in words, never with the legacy checkbox.
         page.show_power_off_prompt()
-        assert not page._keep_data_cb.isHidden()
+        assert page._keep_data_cb.isHidden()
+        assert page._wait_continue_btn.text() == "I have done this."
 
-        # A later package re-shows it at the prompt, unticked.
+        # A later package resets the stored preference, unticked.
         page.set_has_userdata(True)
-        assert not page._keep_data_cb.isHidden()
+        assert page._keep_data_cb.isHidden()
         assert not page._keep_data_cb.isChecked()
 
-        # Not the connect screen, and not while flashing.
+        # The question is only on the power-off screen, not while connecting.
+        page._wait_continue_btn.click()
+        assert page._wait_copy == "keep_settings"
         page.set_waiting_device()
+        assert page._wait_copy == "connect"
         assert page._keep_data_cb.isHidden()
-        page.show_power_off_prompt()
-        assert not page._keep_data_cb.isHidden()
         page.show_flashing()
         assert page._keep_data_cb.isHidden()
     finally:
@@ -769,9 +772,10 @@ def test_keep_data_warning_is_model_appropriate(qapp):
         page.set_model("Y1")
         page.set_keep_data_available(True, keep_data_label("Y1"))
         assert page._keep_data_cb.text() == tr("flash_keep_data_option")
-        # The explanation waits behind its link until it is asked for.
+        # The legacy tick and its link are retired; the conversational step
+        # carries the inline explanation instead.
         assert page._keep_data_warning.isHidden()
-        assert not page._keep_data_help_link.isHidden()
+        assert page._keep_data_help_link.isHidden()
         page._on_keep_data_help()
         assert page._keep_data_warning_sentence == tr("flash_keep_data_warning_y1")
         assert tr("flash_keep_data_warning_y1") in page._keep_data_warning.text()
@@ -797,8 +801,9 @@ def test_keep_data_warning_is_model_appropriate(qapp):
         assert page._keep_data_warning_sentence == tr("flash_keep_data_warning")
         page.set_keep_data_available(False, keep_data_label("Y2"))
         assert page._keep_data_warning_sentence == tr("flash_keep_data_unavailable")
-        # News the reader needs now: an unavailable tick is never behind a link.
-        assert not page._keep_data_warning.isHidden()
+        # The unavailable state is kept for the explainer; the legacy warning
+        # row no longer shows on the card.
+        assert page._keep_data_warning.isHidden()
 
         page.set_model("Y1")
         assert page._keep_data_warning_sentence == tr("flash_keep_data_unavailable_y1")
@@ -1239,7 +1244,9 @@ def test_guided_power_off_and_keep_data_flow(qapp):
         fp = win._flash_page
         assert fp._wait_continue_btn._symbol == "next"
         assert fp._wait_cancel_btn._symbol == "cancel"
-        assert not fp._keep_data_cb.isHidden()
+        assert fp._wait_continue_btn.text() == tr("flash_i_have_done_this")
+        assert not fp._wait_how_btn.isHidden()
+        assert fp._keep_data_cb.isHidden()
         assert not fp._keep_data_cb.isChecked()
         # The microSD footnote belongs to the power-off explanation, not to
         # the "which software is running" question.

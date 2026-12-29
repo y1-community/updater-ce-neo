@@ -72,7 +72,10 @@ SIDEBAR_MIN_WIDTH = 120
 
 #: Compact icon-only rail used automatically when MainWindow is narrower than
 #: ``SIDEBAR_COMPACT_BREAKPOINT`` (quarter/half-screen tiles at 480-512 px).
-SIDEBAR_COMPACT_WIDTH = 56
+#: Wide enough for the three macOS traffic lights (18 px inset + three 14 px
+#: buttons + two 6 px gaps = 72 px) with breathing room; a 56 px rail spilled
+#: the controls across the page column.
+SIDEBAR_COMPACT_WIDTH = 80
 SIDEBAR_COMPACT_BREAKPOINT = 600
 
 

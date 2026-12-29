@@ -23,7 +23,7 @@ import logging
 import os
 import sys
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QTimer, Qt
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, QTimer, Qt
 from PySide6.QtGui import QColor, QGuiApplication
 from PySide6.QtWidgets import QComboBox, QPushButton
 
@@ -629,10 +629,11 @@ class NativeRoundChip:
 
 
 class NativeSegmentedPair:
-    """An AppKit NSSegmentedControl (NSSegmentStyleTexturedRounded).
+    """An AppKit NSSegmentedControl styled like macOS Tahoe / Golden Gate.
 
-    Matches the macOS Safari / Finder toolbar back/forward segmented pair aesthetic:
-    [ < | > ]
+    Uses ``NSSegmentStyleAutomatic`` (the modern capsule in a titlebar or
+    content band) with momentary tracking, matching the Finder and System
+    Settings back/forward control instead of the legacy textured style.
     """
 
     def __init__(self, host, companion):
@@ -669,11 +670,14 @@ class NativeSegmentedPair:
 
     def _build(self) -> None:
         from AppKit import (
+            NSControlSizeRegular,
             NSFocusRingTypeDefault,
             NSSegmentedControl,
             NSSegmentSwitchTrackingMomentary,
+            NSSegmentStyleAutomatic,
             NSSegmentStyleTexturedRounded,
         )
+        from .glass import MACOS_VERSION, TAHOE_VERSION
 
         win = self._host.window()
         if win is None or not win.isVisible():
@@ -685,11 +689,27 @@ class NativeSegmentedPair:
             raise RuntimeError("host window has no NSView yet")
 
         frame = self._frame_rect(view)
+        modern = tuple(MACOS_VERSION) >= tuple(TAHOE_VERSION)
 
         control = NSSegmentedControl.alloc().initWithFrame_(frame)
         control.setSegmentCount_(2)
         control.setTrackingMode_(NSSegmentSwitchTrackingMomentary)
-        control.setSegmentStyle_(NSSegmentStyleTexturedRounded)
+        # macOS 26+ (Tahoe / Golden Gate) draws the bubbly capsule seen in
+        # System Settings. Older macOS keeps the classic rectangular
+        # textured-rounded control instead of a mismatched modern shape.
+        if modern:
+            control.setSegmentStyle_(NSSegmentStyleAutomatic)
+            if hasattr(control, "setBorderShape_"):
+                try:
+                    control.setBorderShape_(1)  # NSControlBorderShapeCapsule
+                except Exception:
+                    pass
+        else:
+            control.setSegmentStyle_(NSSegmentStyleTexturedRounded)
+        try:
+            control.setControlSize_(NSControlSizeRegular)
+        except Exception:
+            pass
         if hasattr(control, "setFocusRingType_"):
             control.setFocusRingType_(NSFocusRingTypeDefault)
 
@@ -734,7 +754,7 @@ class NativeSegmentedPair:
         if not self.live:
             return
         from AppKit import (
-            NSFontWeightRegular,
+            NSFontWeightMedium,
             NSImage,
             NSImageSymbolConfiguration,
             NSAppearance,
@@ -745,7 +765,7 @@ class NativeSegmentedPair:
         dark = is_dark()
         tint = NSColor.whiteColor() if dark else NSColor.labelColor()
         cfg = NSImageSymbolConfiguration.configurationWithPointSize_weight_(
-            14.0, NSFontWeightRegular
+            13.0, NSFontWeightMedium
         )
         if hasattr(NSImageSymbolConfiguration, "configurationWithHierarchicalColor_"):
             try:
@@ -757,7 +777,7 @@ class NativeSegmentedPair:
 
         def _get_img(btn, fallback):
             sym = getattr(btn, "_symbol", "") or fallback
-            name = _SEGMENTED_SF_SYMBOLS.get(sym) or _SF_SYMBOLS.get(sym) or "chevron.forward"
+            name = _SEGMENTED_SF_SYMBOLS.get(sym) or _SF_SYMBOLS.get(sym) or sym or "chevron.forward"
             img = NSImage.imageWithSystemSymbolName_accessibilityDescription_(name, None)
             if img is not None and hasattr(img, "imageWithSymbolConfiguration_"):
                 img = img.imageWithSymbolConfiguration_(cfg)
@@ -1377,11 +1397,18 @@ class NativeGlassPushButton:
                 pass
             return
         try:
-            from AppKit import NSImage, NSImageLeft
+            from AppKit import (
+                NSImage,
+                NSImageLeft,
+                NSImageScaleProportionallyDown,
+                NSMakeSize,
+            )
             from PySide6.QtCore import QBuffer, QByteArray, QIODevice
 
             size = self._host.iconSize()
-            pix = icon.pixmap(size if size.isValid() else self._host.iconSize())
+            if not size.isValid():
+                size = QSize(16, 16)
+            pix = icon.pixmap(size)
             if pix.isNull():
                 return
             data = QByteArray()
@@ -1390,6 +1417,12 @@ class NativeGlassPushButton:
             pix.save(buf, "PNG")
             image = NSImage.alloc().initWithData_(data)
             if image is not None:
+                # A pixel-density pixmap (32px @2x for a 16pt icon) would be
+                # treated by AppKit as 32 *points* and look grossly oversized.
+                # Pin the NSImage to the Qt button's logical icon size so it
+                # stays a crisp 16pt glyph at every backing scale.
+                image.setSize_(NSMakeSize(float(size.width()), float(size.height())))
+                self._button.setImageScaling_(NSImageScaleProportionallyDown)
                 self._button.setImage_(image)
                 self._button.setImagePosition_(NSImageLeft)
         except Exception:

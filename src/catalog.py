@@ -317,11 +317,24 @@ def _catalog_packages():
     return list(LIVE_CATALOG) + fallback
 
 
+_ORIGINAL_SOFTWARE_CREDITS = {
+    "chat_url": "https://www.innioasis.com/a/docs/",
+    "issues_url": "https://www.innioasis.com/pages/contact",
+    "author": "Innioasis",
+    "author_url": "none",
+}
+
 CATALOG = [
     FirmwarePackage("original-y1", "Original Software", "Y1", "y1-community/y1-stock-rom", "rom.zip",
-                    "The stock software for restoring an Innioasis Y1."),
+                    "The stock software for restoring an Innioasis Y1.",
+                    project_site="https://www.innioasis.com/pages/innioasis-y1",
+                    www_url="https://www.innioasis.com/pages/innioasis-y1",
+                    **_ORIGINAL_SOFTWARE_CREDITS),
     FirmwarePackage("original-y2", "Original Software", "Y2", "y1-community/y1-stock-rom", "rom_y2.zip",
-                    "The stock software for restoring an Innioasis Y2."),
+                    "The stock software for restoring an Innioasis Y2.",
+                    project_site="https://www.innioasis.com/pages/innioasis-y2",
+                    www_url="https://www.innioasis.com/pages/innioasis-y2",
+                    **_ORIGINAL_SOFTWARE_CREDITS),
     FirmwarePackage("rockbox-y1", "Rockbox", "Y1", "rockbox-y1/rockbox", "rom.zip",
                     "A music-first custom software with deep playback and theme options."),
     FirmwarePackage("rockbox-y2", "Rockbox", "Y2", "spycemagic/y2-rockbox", "rom_y2.zip",
@@ -335,7 +348,10 @@ CATALOG = [
     FirmwarePackage("jj-launcher-y2", "JJ Launcher", "Y2", "ismileblue/y1_launcher", "rom_y2.zip",
                     "Listed for Y2 in the current Innioasis Updater catalogue."),
     FirmwarePackage("original-a5", "Original Software", "A5", "y1-community/y1-stock-rom", "rom_a5.zip",
-                    "The stock software for restoring an Innioasis A5."),
+                    "The stock software for restoring an Innioasis A5.",
+                    project_site="https://www.innioasis.com",
+                    www_url="https://www.innioasis.com",
+                    **_ORIGINAL_SOFTWARE_CREDITS),
     FirmwarePackage("rockbox-a5", "Rockbox", "A5", "y1-community/rockbox-y2-rom", "rom_a5.zip",
                     "The A5 Rockbox build."),
     FirmwarePackage("inniclassic-y1", "Inniclassic", "Y1", "FabianZettl/inniclassic", "rom.zip",

@@ -110,7 +110,11 @@ class _Ticker(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setMinimumWidth(0)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        # Preferred, not Expanding: the line keeps its natural width so it can
+        # sit centred beside the goal bar as one unit (stretches either side
+        # in the goal row do the centring), while still shrinking to marquee
+        # when the bar is narrower than the text.
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         self._label = _LineLabel(self)
         label = self._label
         # The host is a bare widget with no layout, so a QVBoxLayout would give
@@ -492,11 +496,9 @@ class DonationStatusBar(QStatusBar):
 
         self._credits_link = _LinkButton(tr("nav_credits"))
         self._credits_link.setToolTip(tr("nav_credits"))
-        # Brands without an online credits page hide the link but keep its
-        # space, so the goal display stays on the bar's centre line.
-        _keep_space = self._credits_link.sizePolicy()
-        _keep_space.setRetainSizeWhenHidden(True)
-        self._credits_link.setSizePolicy(_keep_space)
+        # No retained-size reservation: when the window hides Credits /
+        # Thanks, the link must take zero width so it does not push the goal
+        # line off the content pane's centre.
         self._style_link(self._credits_link, t, "left")
         if on_credits:
             self._credits_link.clicked.connect(on_credits)
@@ -512,19 +514,17 @@ class DonationStatusBar(QStatusBar):
 
         self._goal_ticker = _Ticker(self._goal_group)
         self._goal_label = self._goal_ticker.label
-        self._goal_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self._goal_label.setAlignment(Qt.AlignCenter | Qt.AlignVCenter)
         self._style_bar_label(self._goal_label, weight=600)
         self._seal_ticker(self._goal_label)
-        goal_row.addWidget(self._goal_ticker, 1, Qt.AlignVCenter)
 
         self._donor_ticker = _Ticker(self._goal_group)
         self._donor_label = self._donor_ticker.label
         self._donor_label.setTextFormat(Qt.RichText)
-        self._donor_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self._donor_label.setAlignment(Qt.AlignCenter | Qt.AlignVCenter)
         self._style_bar_label(self._donor_label, weight=500)
         self._seal_ticker(self._donor_label)
         self._donor_label.setVisible(False)
-        goal_row.addWidget(self._donor_ticker, 1, Qt.AlignVCenter)
 
         self._goal_bar = QProgressBar()
         self._goal_bar.setObjectName("softwareUpdateProgress")
@@ -534,11 +534,26 @@ class DonationStatusBar(QStatusBar):
         self._goal_bar.setFixedHeight(8)
         self._goal_bar.setMinimumWidth(48)
         self._goal_bar.setMaximumWidth(120)
+
+        # Stretches either side centre the visible text and goal bar as one
+        # unit inside the content width, rather than centring only the text in
+        # whatever space a corner link left over.
+        goal_row.addStretch(1)
+        goal_row.addWidget(self._goal_ticker, 0, Qt.AlignVCenter)
+        goal_row.addWidget(self._donor_ticker, 0, Qt.AlignVCenter)
         goal_row.addWidget(self._goal_bar, 0, Qt.AlignVCenter)
+        goal_row.addStretch(1)
 
         self._goal_group.setMinimumWidth(0)
         self._goal_group.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         row.addWidget(self._goal_group, 1)
+
+        # Mirror spacer for a visible Credits / Thanks link: matches its width
+        # on the right so the goal group stays centred in the whole bar. It is
+        # zero-width whenever the window hides that link.
+        self._right_balance_spacer = QWidget(self._donation_container)
+        self._right_balance_spacer.setFixedWidth(0)
+        row.addWidget(self._right_balance_spacer, 0)
 
         self._support_btn = _LinkButton(tr("nav_donate"))
         self._support_btn.setToolTip(tr_brand("donate_title"))
@@ -576,14 +591,45 @@ class DonationStatusBar(QStatusBar):
         return btn.fontMetrics().horizontalAdvance(btn.text()) + 16
 
     def _balance_links(self):
-        """Keep both corner links balanced so the middle line stays centred."""
+        """Keep both corners balanced so the middle line stays centred."""
         if not hasattr(self, "_credits_link"):
             return
-        credits_w = self._link_text_width(self._credits_link)
+        credits_visible = not self._credits_link.isHidden()
+        credits_w = self._link_text_width(self._credits_link) if credits_visible else 0
         self._credits_link.setFixedWidth(credits_w)
+        spacer = getattr(self, "_right_balance_spacer", None)
+        if spacer is not None:
+            spacer.setFixedWidth(credits_w)
+            # Hide the zero-width mirror too: a visible zero-width item still
+            # costs one layout gap and shifts the centred goal group sideways.
+            spacer.setVisible(credits_visible)
         if hasattr(self, "_support_btn"):
             self._support_btn.setVisible(False)
             self._support_btn.setFixedWidth(0)
+
+    def _fade_in_lines(self, *widgets) -> None:
+        """Fade the incoming goal/donor line so rotations cross smoothly."""
+        try:
+            from .ui.motion import fade_in_widget
+
+            for widget in widgets:
+                if widget is not None and not widget.isHidden():
+                    fade_in_widget(widget, 180)
+        except Exception:
+            pass
+
+    def _set_goal_bar_value(self, value: int) -> None:
+        """Animate progress changes instead of jumping between goals."""
+        target = max(0, min(1000, int(value)))
+        if self._goal_bar.isHidden():
+            self._goal_bar.setValue(target)
+            return
+        try:
+            from .ui.motion import animate_property
+
+            animate_property(self._goal_bar, b"value", target, 220)
+        except Exception:
+            self._goal_bar.setValue(target)
 
     def resizeEvent(self, event):  # noqa: N802 (Qt naming)
         super().resizeEvent(event)
@@ -796,6 +842,7 @@ class DonationStatusBar(QStatusBar):
             self._donor_label.setVisible(True)
             if not self._donor_label.text():
                 self._donor_label.setText(self._donor_lines[0] if self._donor_lines else tr("donate_thanks_status"))
+            self._fade_in_lines(self._donor_ticker)
         else:
             self._showing_goal = True
             self._goal_label.setVisible(True)
@@ -804,7 +851,8 @@ class DonationStatusBar(QStatusBar):
             self._goal_bar.setVisible(not stats.get("appeal"))
             self._donor_label.setVisible(False)
             self._goal_label.setText(line)
-            self._goal_bar.setValue(int(round(float(stats.get("shown_percent") or 0) * 10)))
+            self._set_goal_bar_value(int(round(float(stats.get("shown_percent") or 0) * 10)))
+            self._fade_in_lines(self._goal_ticker, self._goal_bar)
 
     def _show_next_donor_line(self):
         if not self._donor_lines:
@@ -821,6 +869,7 @@ class DonationStatusBar(QStatusBar):
         self._donor_label.setVisible(True)
         self._donor_label.setText(msg)
         self._donor_label.repaint()
+        self._fade_in_lines(self._donor_ticker)
 
     def _show_next_message_line(self):
         import random
@@ -842,6 +891,7 @@ class DonationStatusBar(QStatusBar):
             self._donor_label.setVisible(True)
             self._donor_label.setText(tr("donate_appeal_costs_for_year"))
             self._donor_label.repaint()
+            self._fade_in_lines(self._donor_ticker)
             return
 
         if not hasattr(self, "_msg_turn"):
@@ -858,9 +908,10 @@ class DonationStatusBar(QStatusBar):
             self._goal_bar.setVisible(not stats.get("appeal"))
             self._donor_label.setVisible(False)
             self._goal_label.setText(line)
-            self._goal_bar.setValue(int(round(float(stats.get("shown_percent") or 0) * 10)))
+            self._set_goal_bar_value(int(round(float(stats.get("shown_percent") or 0) * 10)))
             self._goal_label.repaint()
             self._goal_bar.repaint()
+            self._fade_in_lines(self._goal_ticker, self._goal_bar)
         else:
             appeals = get_appeal_messages()
             if not hasattr(self, "_appeal_index"):
@@ -874,6 +925,7 @@ class DonationStatusBar(QStatusBar):
             self._donor_label.setVisible(True)
             self._donor_label.setText(msg)
             self._donor_label.repaint()
+            self._fade_in_lines(self._donor_ticker)
 
     def _rotate(self):
         """Strictly alternate: Message line (Goal/Appeal) -> Donation line -> Message line -> Donation line."""

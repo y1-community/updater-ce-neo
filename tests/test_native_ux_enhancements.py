@@ -435,8 +435,10 @@ def test_compact_window_mode_and_sidebar_hiding():
         assert w._sp_flash_tool_btn.isVisible() is False
     assert w._install_output_btn.isVisible() is True
     assert w._install_output_btn.isEnabled() is True
-    assert w._log_btn.isVisible() is True
-    assert w._log_btn.isEnabled() is True
+    # Only the install-output Diagnostics row is shown; the settings log row
+    # must stay hidden so the sidebar never shows two Diagnostics rows.
+    assert w._log_btn.isVisible() is False
+    assert w._log_btn.isEnabled() is False
     assert w._check_updates_btn.isVisible() is False
     assert w._lang_combo.isVisible() is True
     assert w._nav_buttons["nav_select_package"][0].isVisible() is True
@@ -2930,6 +2932,11 @@ def test_install_stages_sidebar_visibility_and_compact_height():
     from src.state import FlashState
     from src.i18n import tr
 
+    from src.ui.flash_page import _set_hint_seen
+
+    # This test covers compact height on subsequent installs; the first-ever
+    # install intentionally opens the paperclip advice and runs taller.
+    _set_hint_seen("paperclip", True)
     app = QApplication.instance() or QApplication(sys.argv)
     w = MainWindow()
     w.show()

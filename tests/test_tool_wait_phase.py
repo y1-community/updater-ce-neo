@@ -159,8 +159,8 @@ def test_connect_sentence_and_please_wait_bar():
     assert page._wait_prompt_label.text() == tr("flash_please_wait")
     assert page._wait_progress_bar.minimum() == 0
     assert page._wait_progress_bar.maximum() == 0
-    assert not page._wait_continue_btn.isEnabled()
-    assert not page._wait_continue_btn.isHidden()
+    assert page._wait_continue_btn.isHidden()
+    assert not page._wait_cancel_btn.isHidden()
     assert "SP Flash Tool" not in page._wait_prompt_label.text()
     assert "MTKClient" not in page._wait_prompt_label.text()
 
@@ -180,8 +180,9 @@ def test_connect_sentence_and_please_wait_bar():
     assert page._wait_progress_bar.maximum() == 100
     assert page._wait_progress_bar.value() == 0
     assert page._paperclip_help_wanted()
-    # The connect stage's link asks about connecting, not about powering off.
-    assert "not connecting" in page._wait_question_label.text().lower()
+    # The connect stage offers a conversational "It won't connect" pill.
+    assert page._wait_how_btn.text() == tr("flash_action_not_connecting")
+    assert not page._wait_how_btn.isHidden()
     assert not page._wait_done_link.isHidden()
     assert "I have done this." in page._wait_done_link.text()
 
@@ -376,19 +377,21 @@ def test_paperclip_hint_names_the_hidden_button_per_model():
         _set_hint_seen("paperclip", True)
         page.set_model("Y1")
         page.show_power_off_prompt()
-        assert tr("flash_paperclip_help") in page._wait_question_label.text()
+        assert page._wait_how_btn.text() == tr("flash_paperclip_help")
+        assert not page._wait_how_btn.isHidden()
         assert page._paperclip_hint_host.isHidden()
 
         for model in ("Y1", "Y2"):
             page.set_model(model)
             page.show_power_off_prompt()
             page._on_paperclip_help()
-            assert tr("flash_paperclip_help") not in page._wait_question_label.text(), model
+            assert page._wait_how_btn.isHidden(), model
             assert not page._paperclip_hint_host.isHidden(), model
             assert page._paperclip_sentence == tr("flash_paperclip_hint").format(model=model), model
             assert "headphone" in page._paperclip_hint.text(), model
             assert "paperclip or pin" in page._paperclip_hint.text(), model
-            assert page._paperclip_sentence.startswith("Fully power off your"), model
+            assert page._paperclip_sentence.startswith("Make sure the USB cable is disconnected"), model
+            assert "ready to install software" in page._paperclip_sentence
             # The acknowledgement is the last words of the sentence, not a row
             # of its own under it.
             assert "Got it" in page._paperclip_hint.text(), model
@@ -400,7 +403,8 @@ def test_paperclip_hint_names_the_hidden_button_per_model():
         assert "power button" in page._paperclip_hint.text()
         assert "headphone" not in page._paperclip_hint.text()
         assert "paperclip or pin" in page._paperclip_hint.text()
-        assert page._paperclip_sentence.startswith("Fully power off your A5")
+        assert page._paperclip_sentence.startswith("Make sure the USB cable is disconnected. Then use a paperclip or pin to press the hidden button beside the power button")
+        assert "ready to install software" in page._paperclip_sentence
         assert "Got it" in page._paperclip_hint.text()
         assert page._paperclip_img.pixmap() is not None and not page._paperclip_img.pixmap().isNull()
 
@@ -411,8 +415,8 @@ def test_paperclip_hint_names_the_hidden_button_per_model():
         page._paperclip_revealed = False
         page.show_connect_search()
         assert page._paperclip_hint_host.isHidden()
-        # The connect stage's link asks about connecting, not about powering off.
-        assert "not connecting" in page._wait_question_label.text().lower()
+        # The connect stage offers the It won't connect answer pill.
+        assert page._wait_how_btn.text() == tr("flash_action_not_connecting")
         page._on_paperclip_help()
         assert not page._paperclip_hint_host.isHidden()
         assert page._paperclip_sentence == tr("flash_connect_paperclip_prompt").format(
@@ -486,9 +490,8 @@ def test_stop_question_hides_the_paperclip_tip_and_asks_to_cancel():
         app.processEvents()
 
 
-def test_next_arrow_centres_on_the_card_not_the_wrapped_prompt():
-    """The round arrow sits in the card row, in line with the release icon."""
-    from PySide6.QtCore import Qt
+def test_answers_live_on_their_own_conversational_row_below_the_prompt():
+    """The suggested answers sit under the prompt, not as icon chips in the head."""
     from PySide6.QtWidgets import QApplication
 
     from src.ui.flash_page import FlashPage
@@ -496,18 +499,15 @@ def test_next_arrow_centres_on_the_card_not_the_wrapped_prompt():
     app = QApplication.instance() or QApplication(sys.argv)
     page = FlashPage()
     try:
-        page.resize(900, 420)
+        page.resize(900, 480)
         page.show()
         page.set_model("Y1")
         page.show_power_off_prompt()
         app.processEvents()
-        row = page._wait_row
-        index = row.indexOf(page._wait_continue_btn)
-        assert index >= 0, "the arrow belongs to the card row"
-        assert row.itemAt(index).alignment() == Qt.AlignVCenter
-        arrow_center = page._wait_continue_btn.geometry().center().y()
-        icon_center = page._wait_icon.geometry().center().y()
-        assert abs(arrow_center - icon_center) <= 6, (arrow_center, icon_center)
+        assert page._wait_row.indexOf(page._wait_continue_btn) == -1
+        assert page._wait_continue_btn.parentWidget() is page._wait_answers_row
+        assert page._wait_answers_row.isVisible()
+        assert page._wait_answers_row.mapTo(page, page._wait_answers_row.rect().topLeft()).y() > 0
     finally:
         page.close()
         app.processEvents()
@@ -621,7 +621,7 @@ def test_connect_card_keeps_the_paperclip_tip_and_height():
         from src.ui.flash_page import _set_hint_seen
         _set_hint_seen("paperclip", True)
         page.show_power_off_prompt()
-        assert tr("flash_paperclip_help") in page._wait_question_label.text()
+        assert page._wait_how_btn.text() == tr("flash_paperclip_help")
         page._on_paperclip_help()
         assert _pump_window(app, window, lambda: page._paperclip_hint_host.isVisible())
         assert _pump_window(app, window, lambda: window.height() > 350)
@@ -635,7 +635,7 @@ def test_connect_card_keeps_the_paperclip_tip_and_height():
         page.show_please_wait()
         assert _pump_window(app, window, lambda: not page._paperclip_hint_host.isVisible())
         assert _pump_window(
-            app, window, lambda: window.height() <= 300
+            app, window, lambda: window.height() < tall and window.height() <= 370
         )
     finally:
         window.close()
@@ -645,11 +645,10 @@ def test_connect_card_keeps_the_paperclip_tip_and_height():
 def test_done_link_visibility_disabled_color_and_keyboard_activation():
     """Informational prompts hide the done link; disabled state is muted; Enter/Space activate."""
     from PySide6.QtCore import QEvent, Qt
-    from PySide6.QtGui import QColor, QFocusEvent, QKeyEvent, QPixmap
+    from PySide6.QtGui import QFocusEvent, QKeyEvent, QPixmap
     from PySide6.QtWidgets import QApplication
 
-    from src.i18n import translator
-    from src.ui.dark import theme_placeholder_text_color
+    from src.i18n import tr, translator
     from src.ui.flash_page import FlashPage
     from src.ui.tab_focus import TabFocusManager
 
@@ -662,29 +661,24 @@ def test_done_link_visibility_disabled_color_and_keyboard_activation():
         page.show()
         app.processEvents()
 
-        # Informational Rockbox 360p themes warning hides "I have done this."
+        # Informational Rockbox 360p themes warning shows a Next pill, not a fake confirm.
         page.show_rockbox_themes_prompt()
-        assert page._wait_done_link.isHidden()
+        assert not page._wait_done_link.isHidden()
+        assert page._wait_done_link.text() == tr("btn_next")
         assert page._wait_done_link.focusPolicy() == Qt.FocusPolicy.NoFocus
 
-        # Linux permission prompt hides "I have done this."
+        # Linux permission prompt offers the same non-confirming Next pill.
         page.show_power_off_prompt(permission=True)
-        assert page._wait_done_link.isHidden()
+        assert not page._wait_done_link.isHidden()
+        assert page._wait_done_link.text() == tr("btn_next")
         assert page._wait_done_link.focusPolicy() == Qt.FocusPolicy.NoFocus
 
-        # Disabled connect prompt shows muted placeholder colour, not active link.
+        # Disabled connect prompt keeps the primary pill muted and unfocusable.
         page.show_connect_search()
         assert not page._wait_done_link.isHidden()
         assert not page._wait_done_link.isEnabled()
         assert page._wait_done_link.focusPolicy() == Qt.FocusPolicy.NoFocus
-        ph_col = theme_placeholder_text_color()
-        muted_hex = (
-            ph_col.name(QColor.NameFormat.HexArgb)
-            if ph_col.alpha() < 255
-            else ph_col.name()
-        )
-        assert muted_hex in page._wait_done_link.text()
-        assert "href=" not in page._wait_done_link.text()
+        assert page._wait_done_link.text() == tr("flash_i_have_done_this")
 
         # Enabled power-off prompt allows StrongFocus and Enter/Space activation.
         activated = []
@@ -693,7 +687,7 @@ def test_done_link_visibility_disabled_color_and_keyboard_activation():
         assert not page._wait_done_link.isHidden()
         assert page._wait_done_link.isEnabled()
         assert page._wait_done_link.focusPolicy() == Qt.FocusPolicy.StrongFocus
-        assert "href=\"#done\"" in page._wait_done_link.text()
+        assert page._wait_done_link.text() == tr("flash_i_have_done_this")
 
         TabFocusManager.ensure_installed()
         TabFocusManager._tab_active = True

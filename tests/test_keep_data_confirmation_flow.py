@@ -106,9 +106,9 @@ def test_the_question_card_hides_the_tick_and_the_software_title(page, qapp):
 
     assert page._keep_data_cb.isHidden()
     assert page._wait_pkg_label.isHidden()
-    # The explanation and its link stay: they explain the question, not the tick.
+    # The explanation stays inline; the legacy tick help link is retired.
     assert tr("keep_data_only_compatible_hint_other") in page._keep_data_hint.text()
-    assert not page._keep_data_help_link.isHidden()
+    assert page._keep_data_help_link.isHidden()
 
 
 def test_a_settled_keep_data_answer_is_reused_without_the_tick(page, qapp):
@@ -130,7 +130,7 @@ def test_a_settled_keep_data_answer_is_reused_without_the_tick(page, qapp):
     assert page.keep_data_checked() is True
 
 
-def test_a_new_install_unlocks_the_keep_data_tick(page, qapp):
+def test_a_new_install_unlocks_the_keep_data_question(page, qapp):
     page.set_has_userdata(True)
     page.show_power_off_prompt()
     page.lock_keep_data(False)
@@ -139,8 +139,13 @@ def test_a_new_install_unlocks_the_keep_data_tick(page, qapp):
     page.reset_keep_data_preference()
     page.show_power_off_prompt()
 
-    assert not page._keep_data_cb.isHidden()
+    # The checkbox stays hidden; the question is now the conversational step.
+    assert page._keep_data_cb.isHidden()
     assert page.keep_data_checked() is False
+    page._wait_continue_btn.click()
+    qapp.processEvents()
+    assert page._wait_copy == "keep_settings"
+    assert page._wait_question_label.text() == tr("flash_keep_settings_question")
 
 
 def test_prep_marks_a_known_incompatible_firmware_for_the_warning(qapp, monkeypatch):
@@ -166,8 +171,9 @@ def test_prep_marks_a_known_incompatible_firmware_for_the_warning(qapp, monkeypa
 
         assert window._keep_data_erase_required is True
         assert window._flash_page._keep_data_cb.isHidden()
-        assert not window._flash_page._keep_data_warning.isHidden()
-        assert "reset" in window._flash_page._keep_data_warning.text().lower()
+        # The legacy inline warning is retired; the erase confirmation asks
+        # before the run reaches that branch.
+        assert window._flash_page._keep_data_warning.isHidden()
 
         # The settled retry answer wins over re-detecting compatibility.
         window._keep_data_choice_locked = True

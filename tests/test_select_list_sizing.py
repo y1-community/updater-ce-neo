@@ -547,7 +547,7 @@ def test_responsive_compact_rail_and_tile_sizes():
         assert w.minimumWidth() == MINIMUM_WINDOW_WIDTH == 480
         assert w.width() == 480
         assert w._rail_width.compact is True
-        assert w._nav_panel.width() == SIDEBAR_COMPACT_WIDTH == 56
+        assert w._nav_panel.width() == SIDEBAR_COMPACT_WIDTH == 80
         assert w._lang_combo.isVisible() is True
 
         # Header items never overlap at 480px

@@ -957,7 +957,15 @@ def test_donation_status_bar():
     host.resize(460, 36)
     host.show()
     app.processEvents()
-    assert bar._goal_group.width() > 200
+    # Balanced corner links leave the centred middle slot narrower than before,
+    # but still wide enough for the ticker to clip/marquee inside it.
+    assert bar._goal_group.width() > 140
+    center_gap = abs(
+        (bar._goal_group.x() + bar._goal_group.width() / 2) - bar._container_width_for_test() / 2
+        if hasattr(bar, "_container_width_for_test")
+        else (bar._goal_group.x() + bar._goal_group.width() / 2) - bar.width() / 2
+    )
+    assert center_gap <= 8, (center_gap, bar.width(), bar._goal_group.geometry())
     assert bar._goal_label.minimumWidth() == 0
 
     # The goal and donor lines are clickable too: a click on plain text opens
@@ -1144,14 +1152,21 @@ def test_donation_bar_corner_links():
     assert credits_clicks == [True]
     assert support_clicks == [True]
 
-    # Credits stays on the left. The goal line uses the space the corner link left.
+    # Credits stays on the left, and the goal group is centred in the bar
+    # (the mirror spacer balances a visible Credits link).
     assert bar._credits_link.x() < bar._goal_group.x()
-    assert bar._goal_group.x() + bar._goal_group.width() >= bar.width() - 16
+    center_gap = abs(
+        (bar._goal_group.x() + bar._goal_group.width() / 2) - bar.width() / 2
+    )
+    assert center_gap <= 2, (center_gap, bar.width(), bar._goal_group.geometry())
 
     bar._rotate()
     app.processEvents()
     assert bar._donor_label.isVisible() and bar._goal_label.isHidden()
-    assert bar._goal_group.x() + bar._goal_group.width() >= bar.width() - 16
+    center_gap = abs(
+        (bar._goal_group.x() + bar._goal_group.width() / 2) - bar.width() / 2
+    )
+    assert center_gap <= 2, (center_gap, bar.width(), bar._goal_group.geometry())
     bar.deleteLater()
     app.processEvents()
 
@@ -1199,8 +1214,12 @@ def test_donation_bar_corner_links():
         assert not sb._credits_link.isVisible()
         box = sb._donation_container
         assert box.isVisible()
-        right_gap = box.width() - (sb._goal_group.x() + sb._goal_group.width())
-        assert right_gap < 24, (right_gap, box.width(), sb._goal_group.geometry(), sb.width())
+        # With the internal Credits link hidden, the goal group is centred in
+        # the full content bar instead of shifted right by retained link space.
+        center_gap = abs(
+            (sb._goal_group.x() + sb._goal_group.width() / 2) - box.width() / 2
+        )
+        assert center_gap <= 2, (center_gap, box.width(), sb._goal_group.geometry(), sb.width())
     finally:
         config.IS_MEDIATEK_INSTALLER = False
         w.close()

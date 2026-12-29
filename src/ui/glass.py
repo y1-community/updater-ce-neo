@@ -66,11 +66,11 @@ DWMSBT_MAINWINDOW = 2       # Mica
 DWMSBT_TRANSIENTWINDOW = 3  # Acrylic (Aero-like translucent glass)
 DWMSBT_TABBEDWINDOW = 4     # Mica Alt
 
-# Two-tier juicy translucent material behind the main content pane on macOS.
-# High-glass Liquid Glass (NSGlassEffectView Regular) lives on the sidebar;
-# the content pane uses NSVisualEffectMaterialSidebar with a light balanced
-# scrim modeled directly on the macOS 27 System Settings sidebar so wallpaper
-# colors visibly bleed through while keeping WCAG AA text legibility.
+# Two-tier System Settings materials on macOS: the sidebar uses
+# NSVisualEffectMaterialSidebar (muted, translucent rail) and the content pane
+# uses NSVisualEffectMaterialWindowBackground (neutral window grey with very
+# little wallpaper bleed). A light balanced scrim and 1px seam separate them
+# while keeping WCAG AA text legibility.
 CONTENT_TINT_DARK_RGBA = (28 / 255.0, 30 / 255.0, 36 / 255.0, 0.28)
 CONTENT_TINT_LIGHT_RGBA = (244 / 255.0, 246 / 255.0, 250 / 255.0, 0.34)
 CONTENT_SEAM_DARK_RGBA = (1.0, 1.0, 1.0, 0.12)
@@ -1078,7 +1078,7 @@ def _sync_legacy_vibrancy(ns_window, glass_view=None) -> None:
         dark_mode = True
     try:
         import AppKit
-        name = "NSAppearanceNameVibrantDark" if dark_mode else "NSAppearanceNameVibrantLight"
+        name = "NSAppearanceNameDarkAqua" if dark_mode else "NSAppearanceNameAqua"
         appr = AppKit.NSAppearance.appearanceNamed_(getattr(AppKit, name, name))
         if not appr:
             return
@@ -1126,9 +1126,9 @@ def _pyobjc_prepare_window(window: QMainWindow | QWidget) -> bool:
             except Exception:
                 dark_mode = True
             name = (
-                "NSAppearanceNameVibrantDark"
+                "NSAppearanceNameDarkAqua"
                 if dark_mode
-                else "NSAppearanceNameVibrantLight"
+                else "NSAppearanceNameAqua"
             )
             appr = AppKit.NSAppearance.appearanceNamed_(getattr(AppKit, name, name))
             if appr:
@@ -1206,7 +1206,7 @@ def _pyobjc_apply_glass(window: QMainWindow | QWidget, corner_radius: float) -> 
                 dark_mode = is_dark()
             except Exception:
                 dark_mode = True
-            appr_name = "NSAppearanceNameVibrantDark" if dark_mode else "NSAppearanceNameVibrantLight"
+            appr_name = "NSAppearanceNameDarkAqua" if dark_mode else "NSAppearanceNameAqua"
             appr = AppKit.NSAppearance.appearanceNamed_(appr_name)
             if appr:
                 glass_view.setAppearance_(appr)
@@ -2458,7 +2458,10 @@ def _sync_appearance_on_view(view, dark: bool | None = None) -> None:
     try:
         import AppKit
 
-        name = "NSAppearanceNameVibrantDark" if dark else "NSAppearanceNameVibrantLight"
+        # Systems Settings uses standard Aqua/DarkAqua, not the legacy
+        # Vibrant* appearances; vibrance pulled the rail and content toward
+        # the desktop tint and looked glassier than the native window.
+        name = "NSAppearanceNameDarkAqua" if dark else "NSAppearanceNameAqua"
         appr = AppKit.NSAppearance.appearanceNamed_(getattr(AppKit, name, name))
         if appr is not None:
             view.setAppearance_(appr)
@@ -2539,21 +2542,23 @@ def _sync_content_tint_layer(view, dark: bool | None = None, *, seam_on_right: b
 
 
 def _make_content_material_view(frame, dark: bool | None = None, *, seam_on_right: bool = False):
-    """Wallpaper-bleeding content backdrop modeled on macOS 27 System Settings sidebar.
+    """System Settings content backdrop: neutral window grey, not sidebar glass.
 
-    Uses ``NSVisualEffectMaterialSidebar`` (7) with ``BehindWindow`` blending
-    and a light balanced scrim so wallpaper colors visibly bleed through while
-    keeping WCAG AA legibility. Compatible with macOS 12 through 27+.
+    Uses ``NSVisualEffectMaterialWindowBackground`` with ``BehindWindow``
+    blending so the pane stays neutral with very little wallpaper bleed, while
+    the rail beside it keeps the muted sidebar material. Compatible with
+    macOS 12 through 27+.
     """
+    import AppKit
     from AppKit import (
         NSVisualEffectBlendingModeBehindWindow,
-        NSVisualEffectMaterialSidebar,
         NSVisualEffectStateActive,
         NSVisualEffectView,
     )
 
     view = NSVisualEffectView.alloc().initWithFrame_(frame)
-    view.setMaterial_(NSVisualEffectMaterialSidebar)
+    mat = getattr(AppKit, "NSVisualEffectMaterialWindowBackground", 10)
+    view.setMaterial_(mat)
     view.setBlendingMode_(NSVisualEffectBlendingModeBehindWindow)
     view.setState_(NSVisualEffectStateActive)
     try:
@@ -2567,30 +2572,12 @@ def _make_content_material_view(frame, dark: bool | None = None, *, seam_on_righ
 
 
 def _make_sidebar_material_view(frame, kind: str, dark: bool | None = None):
-    """Rail material: Liquid Glass on macOS 26+, sidebar vibrancy before that."""
-    # Qt Widgets cannot wrap QNSView as NSGlassEffectView.contentView, so the
-    # glass pane sits behind the content view and the Qt rail stays clear.
-    # Regular glass is the HIG variant for a text-heavy sidebar.
-    if kind == "liquid_glass":
-        try:
-            import objc
-            from AppKit import NSView
+    """Rail material: System Settings sidebar vibrancy on every macOS version.
 
-            glass_cls = objc.lookUpClass("NSGlassEffectView")
-            view = glass_cls.alloc().initWithFrame_(frame)
-            inner = NSView.alloc().initWithFrame_(view.bounds())
-            inner.setAutoresizingMask_(18)
-            view.setContentView_(inner)
-            if hasattr(view, "setStyle_"):
-                view.setStyle_(0)  # NSGlassEffectViewStyleRegular
-            if hasattr(view, "setCornerRadius_"):
-                view.setCornerRadius_(0.0)
-            _sync_appearance_on_view(view, dark=dark)
-            logger.info("Sidebar pane: NSGlassEffectView regular (%s)", kind)
-            return view
-        except Exception as exc:
-            logger.debug("NSGlassEffectView sidebar unavailable: %s", exc)
-
+    macOS 26+ System Settings does not put NSGlassEffectView Regular on its
+    sidebar; it uses the muted sidebar material so the rail sits behind the
+    content without looking like a floating glass slab.
+    """
     from AppKit import (
         NSVisualEffectBlendingModeBehindWindow,
         NSVisualEffectMaterialSidebar,

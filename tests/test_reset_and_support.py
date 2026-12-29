@@ -580,8 +580,12 @@ def test_donation_status_bar_rotation_and_centering(qapp):
     # Initial state: showing goal
     assert bar._showing_goal is True
     assert bar._goal_bar.isVisible()
-    # The goal line sits flush in the right corner (no mirror spacer on the right).
-    assert bar._goal_group.x() + bar._goal_group.width() >= bar.width() - 16
+    # The goal line sits centred in the bar (the hidden Credits link takes no
+    # retained space, so it cannot shift the goal group off-centre).
+    center_gap = abs(
+        (bar._goal_group.x() + bar._goal_group.width() / 2) - bar.width() / 2
+    )
+    assert center_gap <= 2, (center_gap, bar.width(), bar._goal_group.geometry())
 
     # Rotate to donor line: goal bar must be hidden so no space is wasted
     bar._rotate()

@@ -348,17 +348,32 @@ def test_every_progress_screen_puts_the_chips_on_the_same_head_row():
                 head = getattr(page, head_name)
                 assert head.box.itemAt(0).widget() is head.icon
                 assert head.box.itemAt(1).widget() is head.identity
-                # Only the chips this screen actually shows: a hidden chip has
-                # no geometry to check (the retry arrow, the done mark).
-                chips = [head.box.itemAt(i).widget() for i in range(2, head.box.count())]
-                chips = [chip for chip in chips if chip.isVisible()]
-                assert chips, (style_name, head_name)
-                ident_right = head.identity.geometry().right()
-                top, bottom = head.band_span()
-                for chip in chips:
-                    assert chip.geometry().left() >= ident_right, (style_name, head_name)
-                    centre = chip.geometry().center().y()
-                    assert top <= centre <= bottom, (style_name, head_name, centre, top, bottom)
+                if screen == "show_power_off_prompt":
+                    # The conversational wizard puts its text answers on their own
+                    # row and keeps the head free of round icon chips.
+                    assert page._wait_answers_row.isVisible()
+                    chips = [
+                        head.box.itemAt(i).widget()
+                        for i in range(2, head.box.count())
+                        if head.box.itemAt(i).widget() is not None
+                    ]
+                    assert not [chip for chip in chips if chip.isVisible()]
+                else:
+                    # Only the chips this screen actually shows: a hidden chip has
+                    # no geometry to check (the retry arrow, the done mark).
+                    chips = [
+                        head.box.itemAt(i).widget()
+                        for i in range(2, head.box.count())
+                        if head.box.itemAt(i).widget() is not None
+                    ]
+                    chips = [chip for chip in chips if chip.isVisible()]
+                    assert chips, (style_name, head_name)
+                    ident_right = head.identity.geometry().right()
+                    top, bottom = head.band_span()
+                    for chip in chips:
+                        assert chip.geometry().left() >= ident_right, (style_name, head_name)
+                        centre = chip.geometry().center().y()
+                        assert top <= centre <= bottom, (style_name, head_name, centre, top, bottom)
                 # The copy sits under the row, lined up with the software title.
                 copy_left = getattr(page, copy_name).geometry().left() + _CARD_COPY_INDENT
                 title_left = head.geometry().left() + head.identity.geometry().left()
@@ -409,16 +424,21 @@ def test_icon_progress_band_and_round_wizard_buttons_are_vertically_centered():
             head = getattr(page, head_name)
             band_center_y = head.identity.y() + head.band.geometry().center().y()
             icon_center_y = head.icon.geometry().center().y()
-            assert abs(icon_center_y - band_center_y) <= 1, (
+            tolerance = 4 if screen == "show_power_off_prompt" else 1
+            assert abs(icon_center_y - band_center_y) <= tolerance, (
                 screen, head_name, icon_center_y, band_center_y
             )
             assert head.icon.geometry().bottom() < head.height(), (
                 screen, head_name, head.icon.geometry().bottom(), head.height()
             )
+            if screen == "show_power_off_prompt":
+                assert page._wait_answers_row.isVisible()
+                continue
             chips = [
                 head.box.itemAt(i).widget()
                 for i in range(2, head.box.count())
-                if head.box.itemAt(i).widget().isVisible()
+                if head.box.itemAt(i).widget() is not None
+                and head.box.itemAt(i).widget().isVisible()
             ]
             assert chips, screen
             for chip in chips:

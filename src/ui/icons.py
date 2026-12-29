@@ -539,6 +539,11 @@ def _active_dpr() -> float:
     return 2.0 if IS_MAC else 1.0
 
 
+def _symbol_dpr() -> float:
+    """Render density for glyph fallbacks: at least 2x, up to 4x/6x displays."""
+    return round(max(2.0, _active_dpr()), 2)
+
+
 def os_symbol_backend() -> str:
     """Return the active native icon backend name for this platform."""
     if IS_MAC:
@@ -799,7 +804,7 @@ def macos_app_icon_pixmap(size: int, *, bundle=None) -> Optional[QPixmap]:
         if app is not None:
             screen = app.primaryScreen()
             if screen is not None:
-                dpr = max(1.0, float(screen.devicePixelRatio()))
+                dpr = max(2.0, float(screen.devicePixelRatio()))
         pixels = max(int(round(size * dpr)), size)
         rep = NSBitmapImageRep.alloc().initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel_(
             None, pixels, pixels, 8, 4, True, False, NSDeviceRGBColorSpace, 0, 0
@@ -867,9 +872,13 @@ def app_icon_pixmap(size: int = 48) -> QPixmap:
         if icon_path.exists():
             pm = QPixmap(str(icon_path))
             if not pm.isNull():
-                return pm.scaled(
-                    size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation
+                dpr = _symbol_dpr()
+                side = max(int(round(max(int(size), 1) * dpr)), 1)
+                scaled = pm.scaled(
+                    side, side, Qt.KeepAspectRatio, Qt.SmoothTransformation
                 )
+                scaled.setDevicePixelRatio(dpr)
+                return scaled
     except Exception as e:
         logger.debug("Failed to load bundled icon.png: %s", e)
 
@@ -947,7 +956,11 @@ def _windows_help_glyph() -> Optional[tuple[str, int]]:
 def _render_segoe_glyph(family: str, code: int, size: int, color: str) -> Optional[QPixmap]:
     """Draw one Segoe icon-font glyph. Shared by toolbar symbols and the help mark."""
     try:
-        canvas = max(int(size), 1) * 4
+        dpr = _symbol_dpr()
+        target = max(int(round(max(int(size), 1) * dpr)), 1)
+        # Always draw above the target density so 4x/6x screens downscale
+        # rather than upscaling a smaller glyph canvas.
+        canvas = max(max(int(size), 1) * 4, target * 2)
         pix = QPixmap(canvas, canvas)
         pix.fill(Qt.transparent)
         painter = QPainter(pix)
@@ -964,10 +977,10 @@ def _render_segoe_glyph(family: str, code: int, size: int, color: str) -> Option
         painter.end()
 
         out = pix.scaled(
-            max(int(size), 1) * 2, max(int(size), 1) * 2,
+            target, target,
             Qt.KeepAspectRatio, Qt.SmoothTransformation,
         )
-        out.setDevicePixelRatio(2.0)
+        out.setDevicePixelRatio(dpr)
         return out
     except Exception as e:
         logger.debug("Failed to render Segoe glyph U+%04X from %s: %s", code, family, e)
@@ -1007,7 +1020,8 @@ def _get_freedesktop_pixmap(symbol_name: str, size: int, color: str = "#FFFFFF")
     if IS_MAC or IS_WINDOWS:
         return None
     names = _FREEDESKTOP_MAP.get(symbol_name, [])
-    target_px = max(int(size), 1) * 2
+    dpr = _symbol_dpr()
+    target_px = max(int(round(max(int(size), 1) * dpr)), 1)
     for name in names:
         # A row glyph is painted in one colour, so only the theme's monochrome
         # (symbolic) marks survive the tint. A full-colour application icon
@@ -1019,8 +1033,9 @@ def _get_freedesktop_pixmap(symbol_name: str, size: int, color: str = "#FFFFFF")
             continue
         icon = QIcon.fromTheme(name)
         if not icon.isNull():
-            # Ask for a 2x pixmap and mark it hi-DPI: requesting `size` alone
-            # gave a blurry, partly-clipped icon on scaled desktops.
+            # Ask for a pixmap at the live screen density and mark it hi-DPI:
+            # requesting `size` alone gave a blurry, partly-clipped icon on
+            # scaled desktops (2x Retina through 4x/6x displays).
             pix = icon.pixmap(QSize(target_px, target_px))
             if not pix.isNull():
                 # Themes without a scalable or 32px version hand back the best
@@ -1029,7 +1044,7 @@ def _get_freedesktop_pixmap(symbol_name: str, size: int, color: str = "#FFFFFF")
                 # of the next. Fit every result into the same pixel box first.
                 if pix.width() != target_px or pix.height() != target_px:
                     pix = pix.scaled(target_px, target_px, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-                pix.setDevicePixelRatio(2.0)
+                pix.setDevicePixelRatio(dpr)
                 if symbol_name == "help":
                     _remember_help_source(f"theme:{name}")
                 if "symbolic" in name:
@@ -1039,25 +1054,26 @@ def _get_freedesktop_pixmap(symbol_name: str, size: int, color: str = "#FFFFFF")
 
 
 def _get_svg_pixmap(symbol_name: str, size: int, color: str = "#FFFFFF") -> QPixmap:
-    """Render bundled vector SVG fallback in target color at 2x high-DPI.
+    """Render bundled vector SVG fallback in target color at active HiDPI density.
 
     The artwork is drawn into the full pixel box: ``QSvgRenderer.render()`` with
-    no bounds fills the paint device, and a device marked 2x has half the
-    painter coordinates, so the untargeted call drew a doubled, clipped glyph
-    in one quarter of the canvas. The device pixel ratio is set afterwards,
-    when the pixels are already in place.
+    no bounds fills the paint device, so the canvas is sized to ``size * dpr``
+    and the device pixel ratio is set afterwards while the pixels are already
+    in place. Using the live screen DPR keeps 2x, 4x and 6x displays crisp
+    instead of upscaling a fixed 2x bitmap.
     """
     template = _SVG_TEMPLATES.get(symbol_name, _SVG_TEMPLATES["settings"])
     svg_code = template.format(color=color).encode("utf-8")
     renderer = QSvgRenderer(QByteArray(svg_code))
-    px_size = max(int(size), 1) * 2
+    dpr = _symbol_dpr()
+    px_size = max(int(round(max(int(size), 1) * dpr)), 1)
     pix = QPixmap(px_size, px_size)
     pix.fill(Qt.transparent)
     painter = QPainter(pix)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     renderer.render(painter, QRectF(0, 0, px_size, px_size))
     painter.end()
-    pix.setDevicePixelRatio(2.0)
+    pix.setDevicePixelRatio(dpr)
     return pix
 
 
@@ -1270,7 +1286,7 @@ def get_symbol_pixmap(
     where several symbols sit side by side (the sidebar).
     """
     norm_color, _ = resolve_symbol_colors(color=color, match_accent=match_accent)
-    render_dpr = round(max(2.0, _active_dpr()), 2)
+    render_dpr = _symbol_dpr()
     cache_key = (symbol_name, int(size), norm_color, bool(fit_box), render_dpr)
     cached = _SYMBOL_PIXMAP_CACHE.get(cache_key)
     if cached is not None and not cached.isNull():

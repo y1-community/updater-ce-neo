@@ -16,16 +16,22 @@ over the device registry. Entries without it take the registry's brand for
 their model; an unknown model counts as Innioasis (see
 ``catalog.package_brand``).
 
-``project_site``, ``www_url``, ``chat_url``, ``issues_url``, ``author`` and
-``author_url`` credit the firmware and power the header action buttons above
-the release notes. ``software_site_url`` opens ``www_url`` or ``project_site``,
-falling back to ``post_install`` and then ``repo``. ``firmware_website_url``
-skips direct GitHub repo pages in ``post_install`` / ``post_install_2``
-(while keeping ``*.github.io`` sites). ``firmware_issues_url`` prefers
-``issues_url`` then ``https://github.com/<repo>/issues``. ``firmware_chat_url``
-returns ``chat_url`` only when published. ``author_profile_url`` prefers
-``author_url`` then the GitHub owner of ``repo``. Every off-site click goes
-through ``open_browser``, which uses the site forwarder.
+``project_site``, ``www_url``, ``chat_url`` (or its ``help_url`` alias),
+``issues_url``, ``author`` and ``author_url`` credit the firmware and power the
+header action buttons above the release notes. Every URL attribute accepts the
+case-insensitive opt-out value ``none`` (also ``no``, ``off`` or ``false``): an
+explicit opt-out hides that button and suppresses automatic fallback, while an
+unset or empty attribute keeps legacy derivation.
+``software_site_url`` opens ``www_url`` or ``project_site``, falling back to
+``post_install`` and then ``repo``. ``firmware_website_url`` skips direct GitHub
+repo pages in ``post_install`` / ``post_install_2`` (while keeping
+``*.github.io`` sites). ``firmware_issues_url`` prefers ``issues_url`` then
+``https://github.com/<repo>/issues``. ``firmware_chat_url`` returns
+``chat_url`` only when published. ``author_profile_url`` prefers
+``author_url`` then the GitHub owner of ``repo``; ``author_url="none"`` (or
+``author="none"``) hides the author action instead of deriving a profile.
+Every off-site click goes through ``open_browser``, which uses the site
+forwarder.
 
 ``portable_zips`` (or the legacy ``portable_zip``) names one or more
 Portable Flashing Zip Packager mirrors for the release, comma separated. The
@@ -233,6 +239,44 @@ def _http_url(value) -> str:
     return ""
 
 
+#: Stored marker for an explicitly hidden action link. Kept in the package
+#: field (and the cache) so an opt-out never falls back to repo derivation.
+URL_OPT_OUT = "none"
+_URL_OPT_OUT_VALUES = frozenset({"none", "no", "off", "false"})
+
+
+def _is_opt_out(value) -> bool:
+    """True when *value* explicitly asks for no link, not merely unset."""
+    return str(value or "").strip().lower() in _URL_OPT_OUT_VALUES
+
+
+def _manifest_url(value) -> str:
+    """Normalize a manifest URL attribute, preserving explicit opt-outs."""
+    if _is_opt_out(value):
+        return URL_OPT_OUT
+    return _http_url(value)
+
+
+def _credit_fields(mapping: dict) -> tuple[str, str, str, str, str, str]:
+    """Read the six credit/action attributes shared by XML, feed and cache."""
+    project_site = _manifest_url(mapping.get("project_site") or "")
+    www_url = _manifest_url(mapping.get("www_url") or "")
+    chat_url = _manifest_url(mapping.get("chat_url") or mapping.get("help_url") or "")
+    issues_url = _manifest_url(mapping.get("issues_url") or "")
+    raw_author = str(mapping.get("author") or "").strip()
+    author = "" if _is_opt_out(raw_author) else raw_author
+    raw_author_url = str(mapping.get("author_url") or "").strip()
+    if _is_opt_out(raw_author_url):
+        author_url = URL_OPT_OUT
+    elif raw_author_url:
+        author_url = _http_url(raw_author_url)
+    elif _is_opt_out(raw_author):
+        author_url = URL_OPT_OUT
+    else:
+        author_url = ""
+    return project_site, www_url, chat_url, issues_url, author, author_url
+
+
 def _packages_from_mapping(mapping: dict, description: str = "") -> list[FirmwarePackage]:
     """Convert a single manifest ``<package/>`` attribute dict or JSON feed
     package object into one or more ``FirmwarePackage`` entries."""
@@ -417,12 +461,7 @@ def _packages_from_mapping(mapping: dict, description: str = "") -> list[Firmwar
         type_b_asset = str(mapping.get("type_b_asset") or "").strip()
         asset_pattern = str(mapping.get("asset_pattern") or "").strip()
         raw_slug = str(mapping.get("slug") or "").strip()
-        project_site = _http_url(mapping.get("project_site") or "")
-        www_url = _http_url(mapping.get("www_url") or "")
-        chat_url = _http_url(mapping.get("chat_url") or "")
-        issues_url = _http_url(mapping.get("issues_url") or "")
-        author = str(mapping.get("author") or "").strip()
-        author_url = _http_url(mapping.get("author_url") or "")
+        project_site, www_url, chat_url, issues_url, author, author_url = _credit_fields(mapping)
     except Exception:
         return out
 
@@ -667,8 +706,12 @@ def load_cached_manifest(max_age=MANIFEST_CACHE_TTL_SECONDS):
                             e["is_240p_rockbox"] = True
             except Exception:
                 pass
-        entries = [
-            FirmwarePackage(
+        entries = []
+        for e in data:
+            if not (e.get("name") and e.get("repo")):
+                continue
+            project_site, www_url, chat_url, issues_url, author, author_url = _credit_fields(e)
+            entries.append(FirmwarePackage(
                 slug=e.get("slug", ""), name=e.get("name", ""),
                 model=e.get("device", ""), repo=e.get("repo", ""),
                 package_name=e.get("package_name", "rom.zip"),
@@ -705,16 +748,13 @@ def load_cached_manifest(max_age=MANIFEST_CACHE_TTL_SECONDS):
                     e.get("PMT_format_needed", e.get("pmt_format_needed", False))
                 ),
                 description=e.get("description", "") or "",
-                project_site=_http_url(e.get("project_site") or ""),
-                www_url=_http_url(e.get("www_url") or ""),
-                chat_url=_http_url(e.get("chat_url") or ""),
-                issues_url=_http_url(e.get("issues_url") or ""),
-                author=str(e.get("author") or "").strip(),
-                author_url=_http_url(e.get("author_url") or ""),
-            )
-            for e in data
-            if e.get("name") and e.get("repo")
-        ]
+                project_site=project_site,
+                www_url=www_url,
+                chat_url=chat_url,
+                issues_url=issues_url,
+                author=author,
+                author_url=author_url,
+            ))
         return with_bundled_credits(entries)
     except Exception as e:
         logger.debug("Manifest cache read failed: %s", e)
@@ -818,7 +858,10 @@ def software_site_url(package) -> str:
     if package is None:
         return ""
     for key in ("www_url", "project_site", "post_install", "post_install_2"):
-        url = _http_url(getattr(package, key, ""))
+        raw = getattr(package, key, "")
+        if _is_opt_out(raw):
+            return ""
+        url = _http_url(raw)
         if url:
             return url
     return _repo_fallback_url(package)
@@ -831,7 +874,10 @@ def firmware_issues_url(package, rel=None) -> str:
     ``https://github.com/<owner>/<repo>/issues`` from ``repo`` (or ``rel``).
     """
     if package is not None:
-        specified = _http_url(getattr(package, "issues_url", ""))
+        raw_issues = getattr(package, "issues_url", "")
+        if _is_opt_out(raw_issues):
+            return ""
+        specified = _http_url(raw_issues)
         if specified:
             return specified
     repo_path = _github_repo_path(package, rel=rel)
@@ -841,10 +887,13 @@ def firmware_issues_url(package, rel=None) -> str:
 
 
 def firmware_chat_url(package) -> str:
-    """Community chat link (Discord, Fluxer, Matrix) when published."""
+    """Community chat / Get help link when published; ``none`` hides it."""
     if package is None:
         return ""
-    return _http_url(getattr(package, "chat_url", ""))
+    raw = getattr(package, "chat_url", "")
+    if _is_opt_out(raw):
+        return ""
+    return _http_url(raw)
 
 
 def firmware_website_url(package) -> str:
@@ -860,11 +909,17 @@ def firmware_website_url(package) -> str:
     if package is None:
         return ""
     for key in ("www_url", "project_site"):
-        url = _http_url(getattr(package, key, ""))
+        raw = getattr(package, key, "")
+        if _is_opt_out(raw):
+            return ""
+        url = _http_url(raw)
         if url:
             return url
     for key in ("post_install", "post_install_2"):
-        guide = _http_url(getattr(package, key, ""))
+        raw = getattr(package, key, "")
+        if _is_opt_out(raw):
+            return ""
+        guide = _http_url(raw)
         if guide and not _is_github_repo_url(guide):
             return guide
     return _repo_fallback_url(package)
@@ -925,9 +980,14 @@ def _repo_github_owner(package) -> str:
 def author_profile_url(package, rel=None) -> str:
     """Author link, derived from release metadata or repository when omitted."""
     if package is not None:
-        specified = _http_url(getattr(package, "author_url", ""))
+        raw_author_url = getattr(package, "author_url", "")
+        if _is_opt_out(raw_author_url):
+            return ""
+        specified = _http_url(raw_author_url)
         if specified:
             return specified
+        if _is_opt_out(getattr(package, "author", "")):
+            return ""
     if isinstance(rel, dict):
         rel_author_url = _http_url(rel.get("author_url"))
         if rel_author_url:
@@ -950,7 +1010,7 @@ def author_display_name(package, rel=None) -> str:
     """Author display name from *package*, *rel* metadata, or repo owner."""
     if package is not None:
         author = str(getattr(package, "author", "") or "").strip()
-        if author:
+        if author and not _is_opt_out(author):
             return author
     if isinstance(rel, dict):
         rel_author = rel.get("author")

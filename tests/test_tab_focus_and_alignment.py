@@ -126,21 +126,22 @@ def test_all_install_cards_continual_alignment():
     assert page._prep_icon.width() == 40
     assert page._prep_cancel_btn.y() > 0
 
-    # 2. Waiting view (power off prompt)
+    # 2. Waiting view (power off prompt): text answers on their own row
     page.show_power_off_prompt()
     app.processEvents()
     assert page._wait_row is page._wait_head.box
-    assert page._wait_head.box.indexOf(page._wait_continue_btn) >= 0
-    assert page._wait_head.box.indexOf(page._wait_cancel_btn) >= 0
+    assert page._wait_answers_row.isVisible()
+    assert page._wait_continue_btn.parentWidget() is page._wait_answers_row
+    assert page._wait_how_btn.parentWidget() is page._wait_answers_row
+    assert page._wait_cancel_btn.parentWidget() is page._wait_answers_row
     assert page._wait_continue_btn.isVisible()
+    assert page._wait_how_btn.isVisible()
     assert page._wait_cancel_btn.isVisible()
-    top, bottom = page._wait_head.band_span()
-    assert top <= page._wait_continue_btn.geometry().center().y() <= bottom
     # Inside-card mode hint is hidden
     assert not page._wait_mode_hint.isVisible()
-    # Under-card paperclip hint opens from the prompt's own hint link.
-    assert tr("flash_paperclip_help") in page._wait_question_label.text()
-    page._on_paperclip_help()
+    # The How? answer pill opens the paperclip guidance inline.
+    assert page._wait_how_btn.text() == tr("flash_paperclip_help")
+    page._wait_how_btn.click()
     app.processEvents()
     assert page._paperclip_hint_host.isVisible()
     assert "headphone" in page._paperclip_hint.text().lower() or "button" in page._paperclip_hint.text().lower()
@@ -162,3 +163,39 @@ def test_all_install_cards_continual_alignment():
     assert page._download_cancel_btn.y() > 0
 
     page.close()
+
+
+def test_macos_header_title_sidebar_top_and_nav_pill_alignment():
+    """Page title sits near the sidebar divide; sidebar rows hug traffic lights."""
+    if sys.platform != "darwin":
+        return
+    from src.ui.glass import HEADER_CONTENT_HEIGHT
+    from src.ui.main_window import MainWindow
+
+    app = _app()
+    win = MainWindow()
+    win.resize(960, 640)
+    win.show()
+    for _ in range(6):
+        app.processEvents()
+    try:
+        title = win._select_page._title
+        assert title.alignment() & Qt.AlignmentFlag.AlignLeft
+        nav = win._nav_panel
+        assert win.testAttribute(Qt.WidgetAttribute.WA_LayoutOnEntireRect)
+        assert nav.layout().contentsMargins().top() == 36
+        bar = win._title_bar
+        assert bar is not None and bar.height() == int(HEADER_CONTENT_HEIGHT)
+        assert bar.mapTo(win, QPoint(0, 0)).y() == 0
+        pill = win._nav_pill
+        assert pill is not None
+        # Show it as the install journey does and check vertical centring.
+        pill.setVisible(True)
+        bar.layout().activate()
+        app.processEvents()
+        centre = pill.y() + pill.height() / 2.0
+        assert abs(centre - bar.height() / 2.0) <= 2.0
+    finally:
+        win._force_quit = True
+        win.close()
+        app.processEvents()

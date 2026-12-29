@@ -76,35 +76,42 @@ def isolated_hints(tmp_path, monkeypatch):
     return store
 
 
-def test_the_first_power_off_card_opens_the_tip(page):
+def test_the_first_power_off_card_shows_the_advice_immediately(page):
     page.set_model("Y1")
 
     page.show_power_off_prompt()
 
-    # Its diagram is the instruction, so the first install shows it straight
-    # away rather than hiding it behind a link the reader has no reason to try.
+    # First-ever install: the advice opens as though How? had been clicked, so
+    # a new user sees the model-specific instruction and diagram at once.
     assert page._paperclip_revealed is True
     assert not page._paperclip_hint_host.isHidden()
-    assert "hidden button" in page._paperclip_hint.text()
+    assert page._wait_how_btn.isHidden(), "no Back button once the advice is open"
+    hint = page._paperclip_hint.text().lower()
+    assert "hidden button" in hint
+    assert "usb cable is disconnected" in hint
+    assert "ready to install software" in page._paperclip_hint.text()
+    # The heading stays above the expanded advice.
+    assert "Power off and disconnect your Y1" in page._wait_question_label.text()
+    assert not page._wait_question_label.isHidden()
 
 
-def test_the_next_power_off_card_keeps_it_behind_the_how_link(page):
+def test_the_next_power_off_card_keeps_it_behind_the_how_answer(page):
     page.set_model("Y1")
     page.show_power_off_prompt()
+    page._wait_how_btn.click()
     page._on_paperclip_got_it()
 
     page.show_power_off_prompt()
     assert page._paperclip_revealed is False
     assert page._paperclip_hint_host.isHidden()
-    assert page._paperclip_help_wanted() is True
-    page._sync_wait_band_page()
-    assert tr("flash_paperclip_help") in page._wait_question_label.text()
+    assert page._wait_how_btn.text() == tr("flash_paperclip_help")
+    assert not page._wait_how_btn.isHidden()
 
-    # The link is the door: following it opens the same tip exactly once.
-    page._on_paperclip_help()
+    # The answer pill is the door: following it opens the same tip.
+    page._wait_how_btn.click()
     assert page._paperclip_revealed is True
     assert not page._paperclip_hint_host.isHidden()
-    assert page._paperclip_help_wanted() is False
+    assert page._wait_how_btn.isHidden()
 
 
 def test_the_connect_card_offers_its_advice_without_opening_it(page):
@@ -113,17 +120,20 @@ def test_the_connect_card_offers_its_advice_without_opening_it(page):
     page.show_connect_search()
 
     # Never automatic on the connect card: the sentence says what to do, and
-    # the link below it is always on offer while the handshake is running.
+    # the It won't connect pill is always on offer while the handshake runs.
     assert page._paperclip_revealed is False
     assert page._paperclip_hint_host.isHidden()
-    assert page._paperclip_help_wanted() is True
-    link = tr("flash_not_connecting_help_fmt").format(model="Y1")
-    page._sync_wait_band_page()
-    assert link in page._wait_question_label.text()
+    assert page._wait_how_btn.text() == tr("flash_action_not_connecting")
+    assert not page._wait_how_btn.isHidden()
 
-    page._on_paperclip_help()
+    page._wait_how_btn.click()
     assert page._paperclip_revealed is True
     assert not page._paperclip_hint_host.isHidden()
+    assert page._wait_how_btn.isHidden()
+
+    # Its Got it link closes the advice again.
+    page._on_paperclip_got_it()
+    assert page._paperclip_hint_host.isHidden()
 
 
 def test_each_new_handshake_starts_with_the_tip_closed(page):

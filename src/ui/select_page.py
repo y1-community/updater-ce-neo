@@ -530,7 +530,10 @@ class _ReleaseNotesBrowser(QTextBrowser):
 
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMinimumHeight(45)
-        self.setMaximumHeight(140)
+        # SizeHint still caps the initial window fit at five lines, but a larger
+        # window lets the notes use its spare height instead of leaving a blank
+        # band below the translation and See More controls.
+        self.setMaximumHeight(16777215)
         self.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
 
     def sizeHint(self) -> QSize:
@@ -1420,6 +1423,7 @@ class SelectPackagePage(QWidget):
         self._install_btn = QPushButton(tr("sel_install"))
         self._install_btn.setMinimumWidth(0)
         self._install_btn.setIcon(self._install_restore_icon())
+        self._install_btn.setIconSize(QSize(16, 16))
         self._install_btn.setDefault(True)
         self._install_btn.setAutoDefault(True)
         self._install_btn.setMinimumHeight(32)
@@ -1655,7 +1659,6 @@ class SelectPackagePage(QWidget):
         self._see_more_label.linkActivated.connect(self._on_see_more_clicked)
         self._see_more_label.setVisible(False)
         notes_l.addWidget(self._see_more_label)
-        notes_l.addStretch(1)
 
         self._notes_group.set_layout(notes_l)
         right_layout.addWidget(self._notes_group, 1)
@@ -1806,6 +1809,7 @@ class SelectPackagePage(QWidget):
 
         self._start_btn = QPushButton(tr("sel_btn_start"))
         self._start_btn.setIcon(self._install_restore_icon())
+        self._start_btn.setIconSize(QSize(16, 16))
         self._start_btn.setDefault(True)
         self._start_btn.setAutoDefault(True)
         self._start_btn.setMinimumHeight(32)
@@ -2531,6 +2535,7 @@ class SelectPackagePage(QWidget):
                 label.setText(self._link_html(key, bold=bold))
         if hasattr(self, "_install_btn"):
             self._install_btn.setIcon(self._install_restore_icon())
+            self._install_btn.setIconSize(QSize(16, 16))
         if hasattr(self, "_battery_toast") and hasattr(self._battery_toast, "refresh_theme"):
             self._battery_toast.refresh_theme()
         rel = getattr(self, "_current_selected_rel", None)
@@ -2547,6 +2552,7 @@ class SelectPackagePage(QWidget):
             self._browse_folder_btn.setIcon(self._button_icon("folder", 16))
         if hasattr(self, "_start_btn"):
             self._start_btn.setIcon(self._install_restore_icon())
+            self._start_btn.setIconSize(QSize(16, 16))
         self._sync_glass_controls()
         for attr, symbol, size in (
             ("_browse_da_btn", "file", 16),

@@ -424,8 +424,11 @@ class _NavSegmentPill(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("navSegmentPill")
-        self.setFixedSize(64, 30)
+        # Sized to match Finder/System Settings capsule segmented pairs
+        # (about 78x32 pt) rather than a cramped toolbar icon pair.
+        self.setFixedSize(78, 32)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self._native_pair = None
         self._back_btn = self._make_half(
             "chevron.left", tr("btn_back"), tr("nav_back_tooltip"), left=True
         )
@@ -446,7 +449,7 @@ class _NavSegmentPill(QWidget):
     def _make_half(self, symbol: str, label: str, tooltip: str, *, left: bool) -> QPushButton:
         btn = QPushButton("", self)
         btn.setObjectName("navSegmentBack" if left else "navSegmentNext")
-        btn.setFixedSize(31, 28)
+        btn.setFixedSize(38, 30)
         btn.setFlat(True)
         btn.setAutoDefault(False)
         btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -463,6 +466,9 @@ class _NavSegmentPill(QWidget):
         def _paint(event, _b=btn):
             from PySide6.QtGui import QPainterPath
 
+            pair = getattr(_b.parentWidget(), "_native_pair", None)
+            if pair is not None and getattr(pair, "live", False):
+                return
             p = QPainter(_b)
             p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
             try:
@@ -510,12 +516,49 @@ class _NavSegmentPill(QWidget):
         btn.paintEvent = _paint
         return btn
 
+    def showEvent(self, event):  # noqa: N802 (Qt naming)
+        super().showEvent(event)
+        QTimer.singleShot(0, self._attach_native)
+
+    def hideEvent(self, event):  # noqa: N802 (Qt naming)
+        super().hideEvent(event)
+        self._sync_native_pair()
+
+    def _attach_native(self) -> None:
+        """Use a real AppKit segmented control on macOS for native clicks."""
+        if sys.platform != "darwin" or self._native_pair is not None:
+            return
+        try:
+            from .native_controls import NativeSegmentedPair
+
+            pair = NativeSegmentedPair(self._back_btn, self._next_btn)
+            if pair.attach():
+                self._native_pair = pair
+                self.update()
+                for btn in (self._back_btn, self._next_btn):
+                    btn.update()
+        except Exception:
+            logger.debug("Native nav segmented pair unavailable", exc_info=True)
+
+    def _sync_native_pair(self) -> None:
+        pair = getattr(self, "_native_pair", None)
+        if pair is None:
+            if self.isVisible():
+                self._attach_native()
+            return
+        if getattr(pair, "live", False):
+            try:
+                pair.sync_frame()
+            except Exception:
+                pass
+
     def refresh_theme(self) -> None:
         fg = theme_text_color().name()
         for btn in (self._back_btn, self._next_btn):
-            btn.setIcon(get_symbol_icon(btn._symbol, 12, color=fg))
-            btn.setIconSize(QSize(12, 12))
+            btn.setIcon(get_symbol_icon(btn._symbol, 13, color=fg))
+            btn.setIconSize(QSize(13, 13))
             btn.update()
+        self._sync_native_pair()
         self.update()
 
     def retranslate(self) -> None:
@@ -523,6 +566,7 @@ class _NavSegmentPill(QWidget):
         self._back_btn.setAccessibleName(tr("btn_back"))
         self._next_btn.setToolTip(tr("nav_next_tooltip"))
         self._next_btn.setAccessibleName(tr("btn_next"))
+        self._sync_native_pair()
 
     def set_state(self, *, back_enabled: bool, next_enabled: bool) -> None:
         self._back_btn.setEnabled(bool(back_enabled))
@@ -536,6 +580,9 @@ class _NavSegmentPill(QWidget):
         self.refresh_theme()
 
     def paintEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        pair = getattr(self, "_native_pair", None)
+        if pair is not None and getattr(pair, "live", False):
+            return
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         try:
@@ -1062,6 +1109,11 @@ class MainWindow(QMainWindow):
         # before the window is first shown. Behind-window sidebar material
         # cannot sample the desktop while the window stays opaque.
         if sys.platform == "darwin":
+            # Qt otherwise reserves the 28px native titlebar height as a
+            # top contents margin. Finder and Settings let the sidebar and
+            # page title sit on the traffic-light midline, so lay the window
+            # out over its entire rectangle and let the header own that band.
+            self.setAttribute(Qt.WidgetAttribute.WA_LayoutOnEntireRect, True)
             try:
                 from .glass import is_glass_supported
 
@@ -2052,13 +2104,14 @@ class MainWindow(QMainWindow):
 
         if is_mac:
             # Header bar sits inside content_col with the Finder/Settings
-            # segmented < | > pill immediately left of the page title.
+            # segmented < | > pill immediately left of the page title, near
+            # the sidebar/content divide on the traffic-light midline.
             self._brand_slot = None
             self._nav_pill = _NavSegmentPill(bar)
             self._nav_pill.back_clicked.connect(self._on_nav_pill_back)
             self._nav_pill.next_clicked.connect(self._on_nav_pill_next)
-            bar_layout.setContentsMargins(14, 0, 20, 0)
-            bar_layout.setSpacing(10)
+            bar_layout.setContentsMargins(12, 0, 20, 0)
+            bar_layout.setSpacing(8)
             bar_layout.addWidget(self._nav_pill, 0, Qt.AlignVCenter)
             bar_layout.addWidget(self._title_container, 1)
         else:
@@ -2191,12 +2244,18 @@ class MainWindow(QMainWindow):
             n.click()
 
     def _align_page_title(self):
-        """Keep page title beside `< | >` pill when visible, else platform default."""
+        """Keep page title beside the sidebar divide and `< | >` pill.
+
+        Finder and System Settings place the page title at the leading edge of
+        the content pane, level with the window controls, instead of pushing it
+        to the trailing edge. The `< | >` pill, when present, sits directly to
+        its left (mirrored in RTL).
+        """
         title = getattr(getattr(self, "_select_page", None), "_title", None)
         if title is None:
             return
         pill = getattr(self, "_nav_pill", None)
-        if pill is not None and not pill.isHidden():
+        if sys.platform == "darwin" or (pill is not None and not pill.isHidden()):
             title.setAlignment(
                 (Qt.AlignRight if interface_is_rtl() else Qt.AlignLeft) | Qt.AlignVCenter
             )
@@ -2227,7 +2286,12 @@ class MainWindow(QMainWindow):
         nav.setFixedWidth(self._rail_width.base)
 
         is_mac = sys.platform == "darwin"
-        top_margin = int(HEADER_CONTENT_HEIGHT) if is_mac else 8
+        # Finder / Settings keep the first sidebar row just under the traffic
+        # lights instead of leaving a full header row of dead space above it.
+        # On macOS the layout covers the entire window, so 36px leaves a small
+        # gap below the traffic lights (which end at y=32) and puts the first
+        # row centre at y=52.
+        top_margin = 36 if is_mac else 8
         bottom_margin = 0
         nav.setProperty("rail_top_margin", top_margin)
         nav.setProperty("rail_bottom_margin", bottom_margin)
@@ -2565,7 +2629,7 @@ class MainWindow(QMainWindow):
         if sys.platform == "darwin" and bar is not None and bar.layout() is not None:
             # In compact 56px mode the traffic lights (x=18..72) extend 16px
             # past the rail; pad the header left edge so title never collides.
-            left_pad = 24 if compact else 16
+            left_pad = 24 if compact else 12
             m = bar.layout().contentsMargins()
             if m.left() != left_pad:
                 bar.layout().setContentsMargins(left_pad, m.top(), m.right(), m.bottom())
@@ -3317,9 +3381,10 @@ class MainWindow(QMainWindow):
         if sys.platform == "darwin":
             from .glass import apply_glass, configure_traffic_lights
 
-            # Liquid Glass / vibrancy belongs on the sidebar. The content
-            # column stays a solid plate. Deferred one turn because the
-            # window's native view only exists once show() returns.
+            # Glassy Liquid Glass belongs behind the main content pane; the
+            # sidebar rail uses the calmer System Settings sidebar material.
+            # Deferred one turn because the window's native view only exists
+            # once show() returns.
             def _apply_native_chrome():
                 apply_glass(self, sidebar_only=True)
                 configure_traffic_lights(self, x_offset=18)
@@ -6202,6 +6267,10 @@ class MainWindow(QMainWindow):
             if hasattr(self, "_install_output_btn"):
                 self._install_output_btn.setVisible(True)
                 self._install_output_btn.setEnabled(True)
+            if hasattr(self, "_log_btn"):
+                # Install mode already shows the user-facing Diagnostics row
+                # (_install_output_btn); never show two rows with one label.
+                self._sync_diagnostics_button()
             # The language selector stays put during install / prep / themes:
             # a reader who started in one language can switch to their own and
             # follow the prompts and instructions in it. Every screen in the
@@ -11823,7 +11892,11 @@ class MainWindow(QMainWindow):
         return bool(getattr(self, "_diagnostics_session", False))
 
     def _sync_diagnostics_button(self) -> None:
-        show = self._diagnostics_unlocked()
+        install_output = getattr(self, "_install_output_btn", None)
+        install_chrome = bool(
+            install_output is not None and install_output.isVisible()
+        )
+        show = self._diagnostics_unlocked() and not install_chrome
         if hasattr(self, "_log_btn"):
             self._log_btn.setVisible(show)
             self._log_btn.setEnabled(show)

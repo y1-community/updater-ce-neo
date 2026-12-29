@@ -71,6 +71,7 @@ from .widgets import (
     Card,
     CollapsibleWidget,
     CurrentPageStack,
+    FlowLayout,
     InfoRow,
     InstallProgress,
     StatusTag,
@@ -1717,6 +1718,203 @@ class _RoundNextButton(QPushButton):
 
 
 
+class _AnswerPill(QPushButton):
+    """Conversational suggested-answer pill for the install wizard.
+
+    Text-first replacement for the round X / tick chips inside onboarding
+    cards. Primary answers wear the host accent; secondary and quiet answers
+    stay a translucent neutral wash so the card glass shows through. The
+    widget keeps the ``QPushButton`` API plus ``_symbol`` so existing wizard
+    navigation and tests can still ask for Yes/No/Next/Cancel state.
+    """
+
+    def __init__(self, text: str = "", parent=None, *, symbol: str = "next", role: str = "secondary"):
+        super().__init__(text or "", parent)
+        self._symbol = str(symbol or "")
+        self._role = "secondary"
+        self._keyboard_focused = False
+        self._pressed = False
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFlat(True)
+        self.setAutoDefault(False)
+        self.setDefault(False)
+        self.setAttribute(Qt.WidgetAttribute.WA_MacShowFocusRect, False)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.setMinimumHeight(30)
+        self.set_role(role)
+        TabFocusManager.ensure_installed()
+
+    def set_role(self, role: str) -> None:
+        role = role if role in ("primary", "secondary", "quiet") else "secondary"
+        if role != self._role or not getattr(self, "_role_set", False):
+            self._role = role
+            self._role_set = True
+            self.updateGeometry()
+            self.update()
+
+    def role(self) -> str:
+        return self._role
+
+    def set_symbol(self, symbol: str) -> None:
+        self._symbol = str(symbol or "")
+        self.update()
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt naming)
+        text = self.text() or ""
+        fm = self.fontMetrics()
+        width = fm.horizontalAdvance(text) + 28
+        return QSize(max(46, min(320, int(width))), max(30, int(fm.height()) + 12))
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt naming)
+        return self.sizeHint()
+
+    def dismiss_keyboard_focus(self) -> None:
+        self._keyboard_focused = False
+        self.update()
+
+    def focusInEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        reason = event.reason()
+        if self.isEnabled() and TabFocusManager.is_tab_active() and reason in (
+            Qt.FocusReason.TabFocusReason,
+            Qt.FocusReason.BacktabFocusReason,
+            Qt.FocusReason.ShortcutFocusReason,
+        ):
+            self._keyboard_focused = True
+            TabFocusManager.register_focused_widget(self)
+        else:
+            self._keyboard_focused = False
+            TabFocusManager.unregister_focused_widget(self)
+            if reason == Qt.FocusReason.MouseFocusReason:
+                self.clearFocus()
+        self.update()
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        self._keyboard_focused = False
+        TabFocusManager.unregister_focused_widget(self)
+        self.update()
+        super().focusOutEvent(event)
+
+    def enterEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        self._pressed = False
+        self.update()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        if self.isEnabled() and event.button() == Qt.MouseButton.LeftButton:
+            self._keyboard_focused = False
+            TabFocusManager.dismiss_all()
+            self.clearFocus()
+            self._pressed = True
+            self.update()
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        self._pressed = False
+        self.update()
+        super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        if self.isEnabled() and event.key() in (
+            Qt.Key.Key_Return,
+            Qt.Key.Key_Enter,
+            Qt.Key.Key_Space,
+        ):
+            self.click()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def changeEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        if event.type() in (
+            QEvent.Type.PaletteChange,
+            QEvent.Type.ApplicationPaletteChange,
+            QEvent.Type.EnabledChange,
+            QEvent.Type.FontChange,
+        ):
+            self.updateGeometry()
+            self.update()
+        super().changeEvent(event)
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        from PySide6.QtCore import QRectF
+        from PySide6.QtGui import QPainterPath
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        try:
+            dark = self.palette().color(QPalette.ColorRole.Window).lightness() < 140
+            enabled = self.isEnabled()
+            hovered = bool(enabled and self.underMouse())
+            pressed = bool(enabled and (self.isDown() or self._pressed))
+            if self._role == "primary":
+                accent = QColor(getattr(T(), "accent", "") or "")
+                if not accent.isValid():
+                    accent = self.palette().color(QPalette.ColorRole.Highlight)
+                if not accent.isValid():
+                    accent = QColor("#0a84ff")
+                fill = QColor(accent)
+                fill.setAlpha(238 if enabled else 120)
+                if pressed:
+                    fill = fill.darker(112)
+                elif hovered:
+                    fill = fill.lighter(108)
+                edge = fill.darker(122)
+                edge.setAlpha(118 if enabled else 60)
+                text_color = QColor("#ffffff") if enabled else QColor(255, 255, 255, 150)
+            else:
+                if not enabled:
+                    fill = QColor(255, 255, 255, 10) if dark else QColor(0, 0, 0, 8)
+                    edge = QColor(255, 255, 255, 26) if dark else QColor(0, 0, 0, 22)
+                elif pressed:
+                    fill = QColor(255, 255, 255, 42) if dark else QColor(0, 0, 0, 26)
+                    edge = QColor(255, 255, 255, 78) if dark else QColor(0, 0, 0, 58)
+                elif hovered:
+                    fill = QColor(255, 255, 255, 28) if dark else QColor(0, 0, 0, 15)
+                    edge = QColor(255, 255, 255, 62) if dark else QColor(0, 0, 0, 46)
+                else:
+                    fill = QColor(255, 255, 255, 18) if dark else QColor(0, 0, 0, 9)
+                    edge = QColor(255, 255, 255, 44) if dark else QColor(0, 0, 0, 32)
+                if self._role == "quiet":
+                    fill.setAlpha(max(0, fill.alpha() - 8))
+                    edge.setAlpha(max(0, edge.alpha() - 8))
+                text_color = self.palette().color(QPalette.ColorRole.WindowText)
+                if not text_color.isValid():
+                    text_color = QColor("#ffffff" if dark else "#1a1a1a")
+                if not enabled:
+                    text_color.setAlpha(140)
+            rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+            radius = min(rect.height() / 2.0, 14.0)
+            path = QPainterPath()
+            path.addRoundedRect(rect, radius, radius)
+            painter.fillPath(path, fill)
+            painter.setPen(QPen(edge, 1.0))
+            painter.drawPath(path)
+            painter.setPen(text_color)
+            painter.setFont(self.font())
+            fm = painter.fontMetrics()
+            shown = fm.elidedText(self.text() or "", Qt.TextElideMode.ElideRight, max(0, int(rect.width()) - 20))
+            painter.drawText(rect, int(Qt.AlignmentFlag.AlignCenter), shown)
+        finally:
+            painter.end()
+        if not self.isEnabled() or not self.hasFocus() or not self._keyboard_focused or not TabFocusManager.is_tab_active():
+            return
+        opt = QStyleOptionFocusRect()
+        opt.initFrom(self)
+        opt.rect = self.rect().adjusted(1, 1, -1, -1)
+        painter = QPainter(self)
+        try:
+            self.style().drawPrimitive(QStyle.PrimitiveElement.PE_FrameFocusRect, opt, painter, self)
+        finally:
+            painter.end()
+
+
 def _explicit_cancel_cross(size: int, color: str) -> QPixmap:
     """A standalone cross for the cancel chip when the platform glyph is missing or too subtle.
 
@@ -2253,19 +2451,32 @@ class FlashPage(QWidget):
         self._wait_progress_bar = InstallProgress()
         _configure_progress(self._wait_progress_bar)
 
-        # The next step is one round arrow on the card's head row, not a wide
-        # button on a row of its own.
-        self._wait_continue_btn = _RoundNextButton()
+        # Conversational suggested-answer pills replace the old round X / tick
+        # chips inside the wizard. The top-bar < | > segmented pill remains the
+        # only segmented navigation control.
+        self._wait_yes_no_active = False
+        self._keep_data_question_active = False
+        self._keep_data_question_answered = False
+        self._wait_continue_btn = _AnswerPill(tr("btn_next"), symbol="next", role="primary")
         self._wait_continue_btn.setVisible(True)
         self._wait_continue_btn.setEnabled(False)
         self._wait_continue_btn.setToolTip(tr("btn_next"))
         self._wait_continue_btn.setAccessibleName(tr("btn_next"))
         self._wait_continue_btn.clicked.connect(self._on_power_off_continue)
 
-        self._wait_cancel_btn = _RoundNextButton(symbol="back", accent=False)
+        self._wait_cancel_btn = _AnswerPill(tr("flash_btn_cancel_wait"), symbol="cancel", role="quiet")
         self._wait_cancel_btn.setObjectName("softwareUpdateCancelBtn")
         self._wait_cancel_btn.setToolTip(tr("flash_btn_cancel_wait"))
+        self._wait_cancel_btn.setAccessibleName(tr("flash_btn_cancel_wait"))
         self._wait_cancel_btn.clicked.connect(self._on_cancel_wait)
+
+        self._wait_how_btn = _AnswerPill(
+            tr("flash_paperclip_help"), symbol="help", role="secondary"
+        )
+        self._wait_how_btn.setObjectName("waitHelpAnswer")
+        self._wait_how_btn.setAccessibleName(tr("flash_paperclip_help"))
+        self._wait_how_btn.clicked.connect(self._on_wait_how_clicked)
+        self._wait_how_btn.setVisible(False)
 
         # The firmware question the keep-data prompt asks takes the progress
         # band's own place in the card head, right beside the Next/Cancel chips,
@@ -2300,7 +2511,7 @@ class FlashPage(QWidget):
             self._wait_icon,
             self._wait_pkg_label,
             self._wait_head_stack,
-            [self._wait_cancel_btn, self._wait_continue_btn],
+            [],
         )
         self._wait_row = self._wait_head.box
         # The question in the software title's own row. The card asks it there
@@ -2328,15 +2539,9 @@ class FlashPage(QWidget):
         )
         self._wait_prompt_label.setWordWrap(True)
         copy.addWidget(self._wait_prompt_label)
-        # Same action as the round Next chip, written out, on the cards that
-        # ask the reader to confirm the player before the run continues.
-        self._wait_done_link = _DoneLinkLabel("")
-        self._wait_done_link.setMinimumWidth(0)
-        self._wait_done_link.set_activate_callback(self._on_done_link)
-        self._wait_done_link.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._wait_done_link.linkActivated.connect(self._on_done_link)
-        self._wait_done_link.setVisible(False)
-        copy.addWidget(self._wait_done_link, 0, Qt.AlignmentFlag.AlignLeft)
+        # Compatibility alias: older code and tests read the primary answer as
+        # the "I have done this." link. It is now the same text pill.
+        self._wait_done_link = self._wait_continue_btn
 
         # "Keep my data": a tick on the connect / power-off card, off
         # unless the user asks for it. The state is read when Next is pressed,
@@ -2566,10 +2771,19 @@ class FlashPage(QWidget):
         hint_layout.addWidget(self._driver_reboot_hint_label)
 
         self._paperclip_hint_host.setVisible(False)
-        # Above the tick, which sits below it: the hint says how to power the
-        # player off, then the tick and its copy say what the install keeps.
+        # Below the prompt and its explanation, above any legacy status rows:
+        # the answer pills are the card's suggested replies, left aligned and
+        # allowed to wrap instead of squeezing on a narrow window.
         copy.insertWidget(copy.indexOf(self._keep_data_cb), self._paperclip_hint_host)
+        self._wait_answers_row = QWidget()
+        self._wait_answers_row.setObjectName("waitAnswersRow")
+        answers_layout = FlowLayout(self._wait_answers_row, margin=0, spacing=8)
+        for btn in (self._wait_continue_btn, self._wait_how_btn, self._wait_cancel_btn):
+            btn.setParent(self._wait_answers_row)
+            answers_layout.addWidget(btn)
+        copy.addWidget(self._wait_answers_row)
         self._update_paperclip_hint()
+        self._sync_wait_answers()
 
         return self._wrap_centered(self._wait_card)
 
@@ -3210,21 +3424,30 @@ class FlashPage(QWidget):
             and not getattr(self, "_stop_open", False)
         )
         wanted = (is_power_off or is_usb_disconnected or is_connect)
-        # The first install that reaches the power-off or dropped-USB card shows
-        # the tip open, because there the diagram *is* the instruction. After
-        # that one showing it waits behind its How? link. The connect card never
-        # opens by itself: its "not connecting? Try this" link is always on
-        # offer for a reader whose player is not being found.
-        if (
-            (is_power_off or is_usb_disconnected)
+        dismissed = _hint_dismissed("paperclip")
+        revealed = bool(getattr(self, "_paperclip_revealed", False))
+        # First-ever install: open the advice immediately as if How? had been
+        # clicked, so the model-specific power-off guidance is the first thing
+        # a new user sees. Later installs keep the compact prompt + How? pill.
+        first_install = bool(
+            wanted
+            and not revealed
+            and not dismissed
+            and (is_power_off or is_usb_disconnected)
+            and not is_connect
+            and not getattr(self, "_permission_prompt", False)
+            and not getattr(self, "_rockbox_themes_prompt", False)
             and not (is_mtk and is_usb_disconnected)
             and not _hint_seen("paperclip")
-            and not getattr(self, "_stop_open", False)
-        ):
-            _set_hint_seen("paperclip")
+        )
+        if first_install:
             self._paperclip_revealed = True
-        revealed = bool(getattr(self, "_paperclip_revealed", False))
-        if _hint_dismissed("paperclip"):
+            revealed = True
+            try:
+                _set_hint_seen("paperclip", True)
+            except TypeError:
+                _set_hint_seen("paperclip")
+        if dismissed:
             revealed = False
         # The connect card never opens its tip by itself: the sentence says
         # what to do, and the \"not connecting?\" link below it is the door. A
@@ -3416,6 +3639,55 @@ class FlashPage(QWidget):
         self.view_generation = getattr(self, "view_generation", 0) + 1
         self._relayout_wait_card()
         self._notify_geometry_change()
+        if not host.isHidden():
+            # Let the fit pass set the final height, then expand the host
+            # smoothly instead of snapping the card to its new size.
+            QTimer.singleShot(0, self._animate_paperclip_reveal)
+
+    def _animate_paperclip_reveal(self) -> None:
+        """Animate the paperclip advice expanding under the kept heading."""
+        host = getattr(self, "_paperclip_hint_host", None)
+        if host is None or host.isHidden() or not host.isVisible():
+            return
+        try:
+            from PySide6.QtCore import QEasingCurve, QVariantAnimation
+            from .motion import _is_offscreen, fade_in_widget, prefers_reduced_motion
+
+            target_h = max(
+                int(host.sizeHint().height()),
+                int(host.height()),
+                int(host.minimumHeight()),
+            )
+            if _is_offscreen() or prefers_reduced_motion():
+                host.setMinimumHeight(target_h)
+                host.setMaximumHeight(16777215)
+            else:
+                # Grow the advice from zero height under the kept heading. The
+                # card's minimum is already reserved; this animates the visible
+                # body so the expansion reads as a smooth disclosure.
+                host.setMinimumHeight(0)
+                host.setMaximumHeight(0)
+                anim = QVariantAnimation(host)
+                anim.setDuration(200)
+                anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+                anim.setStartValue(0)
+                anim.setEndValue(target_h)
+
+                def _step(value) -> None:
+                    host.setMaximumHeight(max(0, int(round(float(value)))))
+
+                def _done() -> None:
+                    host.setMinimumHeight(target_h)
+                    host.setMaximumHeight(16777215)
+                    self._relayout_wait_card()
+
+                anim.valueChanged.connect(_step)
+                anim.finished.connect(_done)
+                host._motion_height_anim = anim
+                anim.start()
+            fade_in_widget(host, 200)
+        except Exception:
+            pass
 
     def _relayout_wait_card(self) -> None:
         """Grow the wait card when its own content just grew.
@@ -3582,6 +3854,7 @@ class FlashPage(QWidget):
         self._complete = False
         self._prompt_only = False
         self._wait_copy = "please_wait_connecting" if connecting else "please_wait"
+        self._keep_data_question_active = False
         self._sync_keep_data_visibility()
         self._switch_view(self._waiting_view)
         if connecting:
@@ -3608,6 +3881,7 @@ class FlashPage(QWidget):
         self._complete = False
         self._prompt_only = False
         self._wait_copy = "entering_password"
+        self._keep_data_question_active = False
         self._sync_keep_data_visibility()
         self._switch_view(self._waiting_view)
         self._wait_prompt_label.setText(tr("install_linux_entering_password"))
@@ -3623,6 +3897,8 @@ class FlashPage(QWidget):
         if hasattr(self, "_wait_mode_hint"):
             self._wait_mode_hint.setVisible(False)
         self._apply_stop_hold()
+        self._sync_wait_band_page()
+        self._sync_wait_answers()
 
     def _arm_connect_prompt_delay(self) -> None:
         """Start the getting-ready window unless this pass already has one.
@@ -3725,8 +4001,9 @@ class FlashPage(QWidget):
         self._connect_prompt_revealed = True
         self._connect_search_seen = True
         self._wait_copy = "connect"
-        # Every handshake starts with the tip closed: the card always shows the
-        # link below the sentence, and the diagram opens only when it is clicked.
+        self._keep_data_question_active = False
+        # Every handshake starts with the tip closed: the card shows the
+        # "It won't connect" answer pill and opens the diagram only on click.
         self._paperclip_revealed = False
         self._switch_view(self._waiting_view)
         self.set_waiting_device()
@@ -3878,6 +4155,7 @@ class FlashPage(QWidget):
             self._wait_prompt_label.setText(text or "")
         if self._wait_progress_bar.maximum() == 0 and self._wait_progress_bar.minimum() == 0:
             self._set_determinate(self._wait_progress_bar, 0)
+        self._keep_data_question_active = False
         self._sync_wait_band_page()
         self._sync_done_link()
         self._apply_stop_hold()
@@ -3913,6 +4191,7 @@ class FlashPage(QWidget):
                 self._wait_prompt_label.setText(self._step_label.text())
         self._wait_copy = "stage"
         self._prompt_only = False
+        self._keep_data_question_active = False
         self._sync_wait_band_page()
         self.dismiss_flash_question()
         self._sync_keep_data_visibility()
@@ -4369,12 +4648,8 @@ class FlashPage(QWidget):
         self.show_waiting()
         # This is the USB-recovery screen, not the power-off confirmation: the
         # Keep Data choice belongs only on that one prompt.
-        if hasattr(self, "_keep_data_cb"):
-            self._keep_data_cb.setVisible(False)
-        if hasattr(self, "_keep_data_warning"):
-            self._keep_data_warning.setVisible(True)
-        if hasattr(self, "_keep_data_help_link"):
-            self._keep_data_help_link.setVisible(True)
+        self._keep_data_question_active = False
+        self._hide_legacy_keep_data_controls()
         msg = self._power_off_prompt_text()
         self._wait_prompt_label.setText(msg)
         # The recovery sentence is the card's action line here, so it belongs
@@ -5896,16 +6171,20 @@ class FlashPage(QWidget):
         self._wait_prompt_label.setText(prompt)
         if hasattr(self, "_keep_data_cb"):
             self._keep_data_force_hidden = False
+        self._keep_data_question_active = False
+        self._keep_data_question_answered = False
         self._sync_keep_data_visibility()
+        self._hide_legacy_keep_data_controls()
         self._set_determinate(self._wait_progress_bar, 0)
         # Nothing has been flashed yet, so stepping back needs no question:
-        # the cancel chip stops the run outright.
+        # the cancel answer stops the run outright.
         self._wait_cancel_btn.setVisible(True)
         self._wait_continue_btn.setVisible(True)
         self._wait_continue_btn.setEnabled(True)
         if hasattr(self, "_wait_mode_hint"):
             self._wait_mode_hint.setVisible(False)
         self._update_paperclip_hint()
+        self._sync_wait_band_page()
         self._sync_done_link()
         self._apply_stop_hold()
         self.view_generation = getattr(self, "view_generation", 0) + 1
@@ -5920,6 +6199,8 @@ class FlashPage(QWidget):
         self._power_off_recovery = False
         self._permission_prompt = False
         self._rockbox_themes_prompt = True
+        self._keep_data_question_active = False
+        self._keep_data_question_answered = False
         self.set_attempt_timeout(0)
         self.clear_install_failure()
         self.show_waiting()
@@ -5947,37 +6228,35 @@ class FlashPage(QWidget):
         self._rockbox_themes_prompt = bool(enabled)
 
     def _keep_data_visible(self) -> bool:
-        """The tick is only for the power-off-and-disconnect prompt.
+        """Legacy inline tick is retired in favour of the conversational step.
 
-        A release that cannot carry settings omits the tick entirely: offering
-        it beside "this install will reset your settings" would promise the
-        opposite of what the card says one line below.
+        The checkbox object remains as hidden state storage for callers that
+        read ``keep_data_checked()`` and for older compatibility tests, but it
+        is never shown: the power-off card asks a dedicated Yes/No question.
         """
-        return bool(
-            getattr(self, "_has_userdata", True)
-            and getattr(self, "_keep_data_allowed", True)
-            and not getattr(self, "_format_all_required", False)
-            and getattr(self, "_wait_copy", "") == "power_off"
-            and not getattr(self, "_permission_prompt", False)
-            and not getattr(self, "_rockbox_themes_prompt", False)
-            and not getattr(self, "_keep_data_confirm_active", False)
-            and not getattr(self, "_keep_data_force_hidden", False)
-            and not getattr(self, "_keep_data_locked", False)
-            and not getattr(self, "_complete", False)
-            and not getattr(self, "_failed", False)
-        )
+        return False
+
+    def _hide_legacy_keep_data_controls(self) -> None:
+        for name in (
+            "_keep_data_cb",
+            "_keep_data_warning",
+            "_keep_data_help_link",
+            "_keep_data_note",
+            "_keep_data_microsd_note",
+        ):
+            widget = getattr(self, name, None)
+            if widget is not None:
+                widget.setVisible(False)
 
     def _sync_keep_data_visibility(self) -> None:
         cb = getattr(self, "_keep_data_cb", None)
         if cb is None:
             return
-        visible = self._keep_data_visible()
-        cb.setVisible(visible)
-        if not visible:
-            self._keep_data_warning.setVisible(False)
+        cb.setVisible(False)
         # Warning, explainer and microSD reassurance are set together there,
         # with the tick's own state and the user's dismissed-hint choices.
         self._update_keep_data_warning()
+        self._hide_legacy_keep_data_controls()
 
     def set_has_userdata(self, has_userdata: bool, preserve_data_default: bool = False) -> None:
         """Remember whether the package has user data and its default choice."""
@@ -5990,6 +6269,8 @@ class FlashPage(QWidget):
         self._keep_data_user_changed = False
         self._keep_data_locked = False
         self._keep_data_locked_value = False
+        self._keep_data_question_active = False
+        self._keep_data_question_answered = False
         if hasattr(self, "_keep_data_cb"):
             self._keep_data_cb.setChecked(False)
 
@@ -6185,6 +6466,7 @@ class FlashPage(QWidget):
             microsd_note.setVisible(
                 revealed and not format_visible and not _hint_dismissed("microsd")
             )
+        self._hide_legacy_keep_data_controls()
         self._notify_geometry_change()
 
     def show_keep_data_confirmation(
@@ -6209,6 +6491,7 @@ class FlashPage(QWidget):
         self._keep_data_confirm_active = True
         self._keep_data_confirm_no_cb = on_no
         self._keep_data_erase_confirm_active = False
+        self._keep_data_question_active = False
         self._wait_copy = "keep_data_confirm"
         self._keep_data_force_hidden = True
         self._prompt_only = True
@@ -6216,9 +6499,9 @@ class FlashPage(QWidget):
         self._wait_prompt_label.setVisible(False)
         self._keep_data_cb.setVisible(False)
         if hasattr(self, "_keep_data_warning"):
-            self._keep_data_warning.setVisible(show_keep_data_explainer)
+            self._keep_data_warning.setVisible(False)
         if hasattr(self, "_keep_data_help_link"):
-            self._keep_data_help_link.setVisible(show_keep_data_explainer)
+            self._keep_data_help_link.setVisible(False)
         names = [str(c) for c in (choices or ()) if str(c).strip()]
         # The X leaves the install when the card offers a list of answers:
         # there it is the cancel chip beside an arrow, not a "no" answer. A
@@ -6252,7 +6535,10 @@ class FlashPage(QWidget):
         self._set_determinate(self._wait_progress_bar, 0)
         if hasattr(self, "_paperclip_hint_host"):
             self._paperclip_hint_host.setVisible(False)
+        self._hide_legacy_keep_data_controls()
         self._stack.setCurrentWidget(self._waiting_view)
+        self._sync_wait_band_page()
+        self._sync_wait_answers()
         self.view_generation = getattr(self, "view_generation", 0) + 1
         self._notify_geometry_change()
 
@@ -6334,6 +6620,7 @@ class FlashPage(QWidget):
         self._show_keep_data_choice(bool(names))
         self._set_yes_no_glyphs(False)
         self._sync_wait_band_page()
+        self._sync_wait_answers()
         if callable(on_adb_detected):
             self._start_device_prompt_adb_watch()
 
@@ -6409,6 +6696,7 @@ class FlashPage(QWidget):
         # erase and said no, so there is nothing left to ask them.
         self._keep_data_cancel_leaves = True
         self._keep_data_confirm_active = False
+        self._keep_data_question_active = False
         self._wait_copy = "keep_data_erase_confirm"
         self._keep_data_force_hidden = True
         self._prompt_only = True
@@ -6440,6 +6728,8 @@ class FlashPage(QWidget):
         if hasattr(self, "_paperclip_hint_host"):
             self._paperclip_hint_host.setVisible(False)
         self._stack.setCurrentWidget(self._waiting_view)
+        self._sync_wait_band_page()
+        self._sync_wait_answers()
         self.view_generation = getattr(self, "view_generation", 0) + 1
         self._notify_geometry_change()
 
@@ -6468,6 +6758,7 @@ class FlashPage(QWidget):
         self._format_all_confirm_active = True
         self._keep_data_confirm_active = False
         self._keep_data_erase_confirm_active = False
+        self._keep_data_question_active = False
         self._wait_copy = "format_all_confirm"
         self._keep_data_force_hidden = True
         self._prompt_only = True
@@ -6494,6 +6785,8 @@ class FlashPage(QWidget):
         if hasattr(self, "_paperclip_hint_host"):
             self._paperclip_hint_host.setVisible(False)
         self._stack.setCurrentWidget(self._waiting_view)
+        self._sync_wait_band_page()
+        self._sync_wait_answers()
         self.view_generation = getattr(self, "view_generation", 0) + 1
         self._notify_geometry_change()
 
@@ -6542,9 +6835,14 @@ class FlashPage(QWidget):
             if lbl is not None and hasattr(lbl, "set_measure_width") and w > 0:
                 lbl.set_measure_width(w)
         wanted = host.heightForWidth(w)
-        if host.minimumHeight() != wanted:
+        changed = host.minimumHeight() != wanted
+        if changed:
             host.setMinimumHeight(wanted)
-            self._relayout_wait_card()
+        # Always refresh the card: the host height can already be reserved by
+        # the update pass before the card's own minimum was measured, and the
+        # card must still hold the full rows instead of squeezing them.
+        self._relayout_wait_card()
+        if changed:
             self._notify_geometry_change()
 
     def _paperclip_hint_html(self, sentence: str) -> str:
@@ -6579,6 +6877,8 @@ class FlashPage(QWidget):
             return False
         if getattr(self, "_rockbox_themes_prompt", False):
             return False
+        if _hint_dismissed("paperclip"):
+            return False
         if getattr(self, "_paperclip_revealed", False) and getattr(self, "_wait_copy", "") != "connect":
             # The link already opened the tip: offering it again beside the
             # open tip says the same thing twice. The connect card is the
@@ -6588,13 +6888,14 @@ class FlashPage(QWidget):
         return True
 
     def _prompt_band_html(self, sentence: str) -> str:
-        """The prompt, with the tip's How? link as a separate line below the sentence."""
+        """The prompt as the card's headline.
+
+        Help is now a conversational answer pill (How? / It won't connect)
+        rather than a web-style link appended under the sentence.
+        """
         from html import escape
 
-        text = escape(sentence)
-        if self._paperclip_help_wanted():
-            text = f"{text}<br>{self._paperclip_help_html()}"
-        return text
+        return escape(sentence)
 
     def _on_paperclip_help(self, link: str = "show-hint") -> None:
         """Open the paperclip tip: the diagram is shown when it is asked for.
@@ -6611,9 +6912,13 @@ class FlashPage(QWidget):
         if _hint_dismissed("paperclip"):
             _set_hint_dismissed("paperclip", False)
         self._paperclip_revealed = True
+        try:
+            _set_hint_seen("paperclip", True)
+        except TypeError:
+            _set_hint_seen("paperclip")
         self._update_paperclip_hint()
-        # The How? link has done its job: the prompt keeps its own words.
         self._sync_wait_band_page()
+        self._sync_wait_answers()
         self._notify_geometry_change()
 
     def _on_paperclip_got_it(self, _link: str = "") -> None:
@@ -6622,6 +6927,7 @@ class FlashPage(QWidget):
         self._paperclip_revealed = False
         self._update_paperclip_hint()
         self._sync_wait_band_page()
+        self._sync_wait_answers()
         self._relayout_for_text()
 
     def _on_microsd_got_it(self, _link: str = "") -> None:
@@ -6631,12 +6937,13 @@ class FlashPage(QWidget):
         self._relayout_for_text()
 
     def _set_yes_no_glyphs(self, yes_no: bool) -> None:
-        """Swap the wait card's chips between Next/Cancel and Yes/No glyphs."""
+        """Switch the wait card's answer pills between Next/Cancel and Yes/No."""
+        self._wait_yes_no_active = bool(yes_no)
         if yes_no:
             from ..i18n import current_language
 
-            # Where a circle means yes (Japan), the yes chip is a ring and the
-            # no chip is an X; elsewhere the yes chip is a tick.
+            # Where a circle means yes (Japan), the yes answer carries a ring
+            # in its symbol state; elsewhere it is the tick state.
             yes_symbol = "circle" if str(current_language()).startswith("ja") else "check"
             self._wait_continue_btn.set_symbol(yes_symbol)
             self._wait_cancel_btn.set_symbol("cancel")
@@ -6645,11 +6952,14 @@ class FlashPage(QWidget):
             self._wait_continue_btn.set_symbol("next")
             self._wait_cancel_btn.set_symbol("cancel")
             labels = (tr("btn_next"), tr("btn_cancel"))
-        # Tooltips and accessible names follow the glyphs, so the hover text
-        # reads Yes/No on a question rather than the stale Next/Back labels.
+        # Tooltips and accessible names follow the state, so the hover text
+        # reads Yes/No on a question rather than the stale Next/Cancel labels.
         for btn, label in zip((self._wait_continue_btn, self._wait_cancel_btn), labels):
             btn.setToolTip(label)
             btn.setAccessibleName(label)
+            if isinstance(btn, _AnswerPill):
+                btn.setText(label)
+        self._sync_wait_answers()
 
     def _show_keep_data_choice(self, active: bool) -> None:
         """Show the firmware list in the band's slot, level with the chips."""
@@ -6709,10 +7019,26 @@ class FlashPage(QWidget):
         prompt = getattr(self, "_wait_prompt_label", None)
         heading = getattr(self, "_wait_question_heading", None)
         title = getattr(self, "_wait_pkg_label", None)
+        copy = str(getattr(self, "_wait_copy", "") or "")
         asking = bool(
             getattr(self, "_keep_data_confirm_active", False)
             or getattr(self, "_keep_data_erase_confirm_active", False)
             or getattr(self, "_format_all_confirm_active", False)
+            or (getattr(self, "_keep_data_question_active", False) and copy == "keep_settings")
+        )
+        informational = copy == "power_off" and (
+            getattr(self, "_rockbox_themes_prompt", False)
+            or getattr(self, "_permission_prompt", False)
+        )
+        # Asking How? / It won't connect gives the model-specific diagram and
+        # copy the card to itself; Back / Got it returns to the prompt.
+        help_focus = bool(
+            not asking
+            and copy in ("power_off", "usb_disconnected")
+            and not informational
+            and getattr(self, "_paperclip_revealed", False)
+            and not _hint_dismissed("paperclip")
+            and not getattr(self, "_stop_open", False)
         )
         prompt_line = ""
         if (
@@ -6721,11 +7047,16 @@ class FlashPage(QWidget):
             and not getattr(self, "_stop_open", False)
             and prompt is not None
         ):
+            # Even while How? expands the advice, the heading ("Power off and
+            # disconnect your <model>.") stays put above it for visual
+            # consistency; only the advice below grows.
             prompt_line = prompt.text().strip()
         band_text = question.text().strip() if asking and question is not None else prompt_line
         if not band_text:
             band_text = ""
         prompt_band = bool(band_text) and not asking
+        if question is not None and not band_text and question.text():
+            question.setText("")
         if question is not None and band_text:
             if asking:
                 question.setTextFormat(Qt.TextFormat.PlainText)
@@ -6769,24 +7100,20 @@ class FlashPage(QWidget):
             # A question is about the player in hand too, and it already names
             # the software, so the "<software> <version> for <model>" caption
             # would only repeat version and model underneath it.
-            title.setVisible(not (asking or dropdown or prompt_band))
+            title.setVisible(not (asking or dropdown or prompt_band or help_focus))
         # The band already carries the sentence, so the line under it would
         # repeat it. While the bar is reporting a real run, that line is the
         # card's status copy and stays.
         if prompt is not None:
-            prompt.setVisible(not (band_text or dropdown))
-        # A single yes/no question keeps its two answers beside its words: the
-        # chips slide in to the question and back out when it is answered. The
-        # dropdown screen has no chips to move — they stay on the row's edge,
-        # level with the list they confirm — so the pair is left alone there.
+            prompt.setVisible(not (band_text or dropdown or help_focus))
+        if stack.isHidden():
+            stack.setVisible(True)
         head = getattr(self, "_wait_head", None)
         if head is not None:
-            inline = bool(band_text and question is not None and not dropdown)
-            head.set_band_inline(
-                inline,
-                question,
-                line_width=self._band_line_width() if inline else None,
-            )
+            # Answers live on their own conversational row now, so the head
+            # never needs to squeeze its identity column to travel chips.
+            head.set_band_inline(False)
+        self._sync_wait_answers()
 
     def keep_data_confirm_choice(self) -> str:
         return self._keep_data_choice.currentText() if hasattr(self, "_keep_data_choice") else ""
@@ -6798,6 +7125,8 @@ class FlashPage(QWidget):
         self._keep_data_cancel_leaves = False
         self._format_all_confirm_active = False
         self._keep_data_force_hidden = False
+        self._keep_data_question_active = False
+        self._keep_data_question_answered = False
         self._set_yes_no_glyphs(False)
         self._show_keep_data_choice(False)
         self._show_wait_question("")
@@ -6808,7 +7137,9 @@ class FlashPage(QWidget):
         if hasattr(self, "_keep_data_microsd_note"):
             self._keep_data_microsd_note.setVisible(False)
         self._sync_keep_data_visibility()
+        self._hide_legacy_keep_data_controls()
         self._update_paperclip_hint()
+        self._sync_wait_answers()
         self.view_generation = getattr(self, "view_generation", 0) + 1
         self._notify_geometry_change()
 
@@ -6817,17 +7148,12 @@ class FlashPage(QWidget):
         self.show_power_off_prompt()
         # The user drives SP Flash Tool's own GUI here, so this run's scatter
         # (and therefore the keep-data option) is not ours to set.
-        if hasattr(self, "_keep_data_cb"):
-            self._keep_data_cb.setVisible(False)
         self._keep_data_force_hidden = True
-        self._keep_data_cb.setVisible(False)
-        if hasattr(self, "_keep_data_warning"):
-            self._keep_data_warning.setVisible(True)
-        if hasattr(self, "_keep_data_help_link"):
-            self._keep_data_help_link.setVisible(True)
+        self._hide_legacy_keep_data_controls()
         if hasattr(self, "_wait_mode_hint"):
             self._wait_mode_hint.setText(hint or "")
             self._wait_mode_hint.setVisible(False)
+        self._sync_wait_answers()
 
     def keep_data_checked(self) -> bool:
         """Whether the user asked this run to leave their user data untouched."""
@@ -6845,8 +7171,8 @@ class FlashPage(QWidget):
     def leave_power_off_prompt(self) -> None:
         self._prompt_only = False
         self._permission_prompt = False
-        if hasattr(self, "_keep_data_cb"):
-            self._keep_data_cb.setVisible(False)
+        self._keep_data_question_active = False
+        self._hide_legacy_keep_data_controls()
         self.clear_keep_data_confirmation()
         self._update_keep_data_warning()
         if hasattr(self, "_wait_continue_btn"):
@@ -6884,53 +7210,216 @@ class FlashPage(QWidget):
             self._on_power_off_continue()
 
     def _sync_done_link(self) -> None:
-        """Show "I have done this." beside Next on the confirmation cards."""
-        link = getattr(self, "_wait_done_link", None)
-        btn = getattr(self, "_wait_continue_btn", None)
-        if link is None or btn is None:
+        """Keep the wizard answer pills in step with the active wait state."""
+        self._sync_wait_answers()
+
+    def _set_wait_answer(
+        self,
+        btn,
+        *,
+        text: str,
+        symbol: str,
+        role: str,
+        visible: bool,
+        tooltip: str = "",
+        enabled: bool | None = None,
+        focusable: bool | None = None,
+    ) -> None:
+        if btn is None:
             return
-        copy = getattr(self, "_wait_copy", "")
-        # isVisible() is false while the page itself is off screen. The link
-        # follows whether Next is offered, which is the button's own hidden flag.
-        # Informational Rockbox 360p-themes warnings and Linux permission prompts
-        # reuse the power_off card copy slot, do not confirm a connected or
-        # powered-off player, and must not show this link.
-        informational_prompt = copy == "power_off" and (
+        btn.setVisible(bool(visible))
+        if not visible:
+            btn.setEnabled(False)
+            btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            if text:
+                btn.setAccessibleName(text)
+            if hasattr(btn, "dismiss_keyboard_focus"):
+                btn.dismiss_keyboard_focus()
+            TabFocusManager.unregister_focused_widget(btn)
+            return
+        if text and btn.text() != text:
+            btn.setText(text)
+        if hasattr(btn, "set_symbol"):
+            btn.set_symbol(symbol)
+        if hasattr(btn, "set_role"):
+            btn.set_role(role)
+        tip = tooltip or text
+        if btn.toolTip() != tip:
+            btn.setToolTip(tip)
+        if btn.accessibleName() != text:
+            btn.setAccessibleName(text)
+        if enabled is not None:
+            btn.setEnabled(bool(enabled))
+        can_focus = bool(focusable if focusable is not None else btn.isEnabled())
+        btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus if can_focus else Qt.FocusPolicy.NoFocus)
+        if not can_focus and hasattr(btn, "dismiss_keyboard_focus"):
+            btn.dismiss_keyboard_focus()
+
+    def _sync_wait_answers(self) -> None:
+        """Text-first conversational answers for the waiting / onboarding card.
+
+        The top-bar ``< | >`` pill is the only segmented control during an
+        install. Every card answer is a suggested-reply pill here: I have done
+        this / How? / Cancel on power-off, Yes / No on preferences, It won't
+        connect on the USB search, and Confirm / Cancel on a firmware list.
+        """
+        row = getattr(self, "_wait_answers_row", None)
+        cont = getattr(self, "_wait_continue_btn", None)
+        cancel = getattr(self, "_wait_cancel_btn", None)
+        how = getattr(self, "_wait_how_btn", None)
+        if row is None or cont is None or cancel is None or how is None:
+            return
+        copy = str(getattr(self, "_wait_copy", "") or "")
+        informational = copy == "power_off" and (
             getattr(self, "_rockbox_themes_prompt", False)
             or getattr(self, "_permission_prompt", False)
         )
-        show = (
-            copy in ("connect", "power_off", "usb_disconnected")
-            and not btn.isHidden()
-            and not informational_prompt
+        revealed = bool(getattr(self, "_paperclip_revealed", False)) and not _hint_dismissed("paperclip")
+        help_available = bool(
+            copy in ("power_off", "connect", "usb_disconnected")
+            and not informational
+            and not getattr(self, "_stop_open", False)
         )
-        link.setVisible(show)
-        if not show:
-            link.setEnabled(False)
-            link.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            if hasattr(link, "dismiss_keyboard_focus"):
-                link.dismiss_keyboard_focus()
-            TabFocusManager.unregister_focused_widget(link)
-            return
-        ready = btn.isEnabled()
-        link.setEnabled(ready)
-        link.setFocusPolicy(
-            Qt.FocusPolicy.StrongFocus if ready else Qt.FocusPolicy.NoFocus
-        )
-        text = tr("flash_i_have_done_this")
-        if ready:
-            link.setText(_themed_link("#done", text, underline=False))
-            link.setCursor(Qt.CursorShape.PointingHandCursor)
-        else:
-            if hasattr(link, "dismiss_keyboard_focus"):
-                link.dismiss_keyboard_focus()
-            TabFocusManager.unregister_focused_widget(link)
-            link.setText(
-                f'<span style="color: {_placeholder_css_color()};">{text}</span>'
+        if copy == "keep_settings" and getattr(self, "_keep_data_question_active", False):
+            from ..i18n import current_language
+
+            yes_symbol = "circle" if str(current_language()).startswith("ja") else "check"
+            self._set_wait_answer(
+                cont, text=tr("btn_yes"), symbol=yes_symbol, role="primary",
+                visible=True, tooltip=tr("btn_yes"), enabled=True,
             )
-            link.setCursor(Qt.CursorShape.ArrowCursor)
-        link.setAccessibleName(text)
+            self._set_wait_answer(
+                cancel, text=tr("btn_no"), symbol="cancel", role="secondary",
+                visible=True, tooltip=tr("btn_no"), enabled=True,
+            )
+            self._set_wait_answer(how, text="", symbol="help", role="secondary", visible=False)
+        elif copy in ("keep_data_confirm", "keep_data_erase_confirm", "format_all_confirm"):
+            if bool(getattr(self, "_wait_yes_no_active", False)):
+                from ..i18n import current_language
+
+                yes_symbol = "circle" if str(current_language()).startswith("ja") else "check"
+                self._set_wait_answer(
+                    cont, text=tr("btn_yes"), symbol=yes_symbol, role="primary",
+                    visible=True, tooltip=tr("btn_yes"), enabled=True,
+                )
+                self._set_wait_answer(
+                    cancel, text=tr("btn_no"), symbol="cancel", role="secondary",
+                    visible=True, tooltip=tr("btn_no"), enabled=True,
+                )
+            else:
+                self._set_wait_answer(
+                    cont, text=tr("btn_next"), symbol="next", role="primary",
+                    visible=True, tooltip=tr("btn_next"), enabled=True,
+                )
+                self._set_wait_answer(
+                    cancel, text=tr("btn_cancel"), symbol="cancel", role="quiet",
+                    visible=True, tooltip=tr("btn_cancel"), enabled=True,
+                )
+            self._set_wait_answer(how, text="", symbol="help", role="secondary", visible=False)
+        elif copy == "connect":
+            enabled = bool(cont.isEnabled())
+            self._set_wait_answer(
+                cont, text=tr("flash_i_have_done_this"), symbol="next", role="primary",
+                visible=True, tooltip=tr("flash_i_have_done_this"), enabled=enabled,
+            )
+            self._set_wait_answer(
+                cancel, text=tr("btn_cancel"), symbol="cancel", role="quiet",
+                visible=True, tooltip=tr("btn_cancel"), enabled=True,
+            )
+            if help_available:
+                if revealed:
+                    # No Back button: the advice expands inline and its own
+                    # "Got it." link closes it again.
+                    self._set_wait_answer(how, text="", symbol="help", role="secondary", visible=False)
+                else:
+                    self._set_wait_answer(
+                        how, text=tr("flash_action_not_connecting"), symbol="help", role="secondary",
+                        visible=True, tooltip=tr("flash_action_not_connecting"), enabled=True,
+                    )
+            else:
+                self._set_wait_answer(how, text="", symbol="help", role="secondary", visible=False)
+        elif copy == "power_off":
+            if informational:
+                self._set_wait_answer(
+                    cont, text=tr("btn_next"), symbol="next", role="primary",
+                    visible=True, tooltip=tr("btn_next"), enabled=True, focusable=False,
+                )
+                self._set_wait_answer(how, text="", symbol="help", role="secondary", visible=False)
+                self._set_wait_answer(
+                    cancel, text=tr("btn_cancel"), symbol="cancel", role="quiet",
+                    visible=True, tooltip=tr("btn_cancel"), enabled=True, focusable=False,
+                )
+            else:
+                self._set_wait_answer(
+                    cont, text=tr("flash_i_have_done_this"), symbol="next", role="primary",
+                    visible=True, tooltip=tr("flash_i_have_done_this"), enabled=True,
+                )
+                if help_available:
+                    if revealed:
+                        self._set_wait_answer(how, text="", symbol="help", role="secondary", visible=False)
+                    else:
+                        self._set_wait_answer(
+                            how, text=tr("flash_paperclip_help"), symbol="help", role="secondary",
+                            visible=True, tooltip=tr("flash_paperclip_help"), enabled=True,
+                        )
+                else:
+                    self._set_wait_answer(how, text="", symbol="help", role="secondary", visible=False)
+                self._set_wait_answer(
+                    cancel, text=tr("btn_cancel"), symbol="cancel", role="quiet",
+                    visible=True, tooltip=tr("btn_cancel"), enabled=True,
+                )
+        elif copy == "usb_disconnected":
+            self._set_wait_answer(
+                cont, text=tr("btn_next"), symbol="next", role="primary",
+                visible=True, tooltip=tr("btn_next"), enabled=True,
+            )
+            self._set_wait_answer(
+                cancel, text=tr("btn_cancel"), symbol="cancel", role="quiet",
+                visible=True, tooltip=tr("btn_cancel"), enabled=True,
+            )
+            if help_available:
+                if revealed:
+                    self._set_wait_answer(how, text="", symbol="help", role="secondary", visible=False)
+                else:
+                    self._set_wait_answer(
+                        how, text=tr("flash_paperclip_help"), symbol="help", role="secondary",
+                        visible=True, tooltip=tr("flash_paperclip_help"), enabled=True,
+                    )
+            else:
+                self._set_wait_answer(how, text="", symbol="help", role="secondary", visible=False)
+        elif copy in ("please_wait", "please_wait_connecting", "entering_password"):
+            self._set_wait_answer(cont, text="", symbol="next", role="primary", visible=False)
+            self._set_wait_answer(how, text="", symbol="help", role="secondary", visible=False)
+            self._set_wait_answer(
+                cancel, text=tr("btn_cancel"), symbol="cancel", role="quiet",
+                visible=True, tooltip=tr("btn_cancel"), enabled=True,
+            )
+        else:
+            self._set_wait_answer(cont, text="", symbol="next", role="primary", visible=False)
+            self._set_wait_answer(how, text="", symbol="help", role="secondary", visible=False)
+            self._set_wait_answer(cancel, text="", symbol="cancel", role="quiet", visible=False)
+        any_visible = any(not b.isHidden() for b in (cont, how, cancel))
+        row.setVisible(any_visible)
+        row.updateGeometry()
+        card = getattr(self, "_wait_card", None)
+        if card is not None:
+            card.updateGeometry()
         self._emit_nav_controls()
+
+    def _on_wait_how_clicked(self) -> None:
+        """Toggle the inline model-specific help inside the wizard card."""
+        copy = str(getattr(self, "_wait_copy", "") or "")
+        if copy not in ("power_off", "connect", "usb_disconnected"):
+            return
+        revealed = bool(getattr(self, "_paperclip_revealed", False)) and not _hint_dismissed("paperclip")
+        if revealed:
+            self._paperclip_revealed = False
+            self._update_paperclip_hint()
+            self._sync_wait_band_page()
+            self._sync_wait_answers()
+            self._relayout_for_text()
+        else:
+            self._on_paperclip_help()
 
     def _active_nav_buttons(self):
         """Return (back_btn, next_btn) for the active onboarding/install card."""
@@ -7005,6 +7494,112 @@ class FlashPage(QWidget):
         else:
             _advance()
 
+    def _keep_settings_question(self) -> str:
+        return tr("flash_keep_settings_question")
+
+    def _keep_settings_explainer(self) -> str:
+        model = str(getattr(self, "_model", "") or "").strip().upper()
+        y1_like = "Y1" in model or "A5" in model
+        key = (
+            "flash_keep_settings_explainer_y1"
+            if y1_like
+            else "flash_keep_settings_explainer_other"
+        )
+        return tr(key).format(model=self._connect_model_text())
+
+    def _should_ask_keep_settings(self) -> bool:
+        """Whether the power-off answer should lead into the Keep settings question.
+
+        Only a real firmware install with user data that can carry settings is
+        asked. Format-all runs, locked retry answers, informational prompts and
+        the GUI handoff skip the question. Tests that never announce user data
+        keep the old one-click power-off path.
+        """
+        if str(getattr(self, "_wait_copy", "") or "") != "power_off":
+            return False
+        if getattr(self, "_keep_data_question_active", False) or getattr(
+            self, "_keep_data_question_answered", False
+        ):
+            return False
+        if not hasattr(self, "_has_userdata") or not bool(getattr(self, "_has_userdata", False)):
+            return False
+        if not getattr(self, "_keep_data_allowed", True):
+            return False
+        if getattr(self, "_format_all_required", False) or getattr(self, "_keep_data_locked", False):
+            return False
+        if getattr(self, "_keep_data_force_hidden", False):
+            return False
+        if getattr(self, "_permission_prompt", False) or getattr(self, "_rockbox_themes_prompt", False):
+            return False
+        if getattr(self, "_theme_device_prompt_active", False) or getattr(self, "_gui_handoff_ready", False):
+            return False
+        if getattr(self, "_stop_open", False) or getattr(self, "_failed", False) or getattr(self, "_complete", False):
+            return False
+        return True
+
+    def show_keep_settings_question(self) -> None:
+        """Conversational Yes/No preference step between power-off and USB connect."""
+        if not self._should_ask_keep_settings():
+            return
+        from html import escape
+
+        self._failed = False
+        self._complete = False
+        self._prompt_only = True
+        self._keep_data_question_active = True
+        self._wait_copy = "keep_settings"
+        self._paperclip_revealed = False
+        self._keep_data_force_hidden = False
+        question = self._keep_settings_question()
+        self._wait_prompt_label.setText("")
+        self._wait_prompt_label.setVisible(False)
+        self._hide_legacy_keep_data_controls()
+        self._show_keep_data_choice(False)
+        self._show_wait_question(question)
+        explainer = self._keep_settings_explainer()
+        self._keep_data_hint.setText(f"<span>{escape(explainer)}</span>")
+        self._keep_data_hint.setVisible(bool(explainer))
+        if hasattr(self, "_paperclip_hint_host"):
+            self._paperclip_hint_host.setVisible(False)
+        self._set_yes_no_glyphs(True)
+        self._wait_continue_btn.setVisible(True)
+        self._wait_continue_btn.setEnabled(True)
+        self._wait_cancel_btn.setVisible(True)
+        self._wait_cancel_btn.setEnabled(True)
+        self._set_determinate(self._wait_progress_bar, 0)
+        self._stack.setCurrentWidget(self._waiting_view)
+        self._sync_wait_band_page()
+        self._sync_wait_answers()
+        self.view_generation = getattr(self, "view_generation", 0) + 1
+        try:
+            from .motion import fade_in_widget
+
+            fade_in_widget(self._wait_card, 180)
+        except Exception:
+            pass
+        self._notify_geometry_change()
+
+    def _answer_keep_settings(self, keep: bool) -> None:
+        """Record the Keep settings answer and continue with the install flow."""
+        if not getattr(self, "_keep_data_question_active", False):
+            return
+        self._keep_data_question_active = False
+        self._keep_data_question_answered = True
+        self._keep_data_user_changed = True
+        cb = getattr(self, "_keep_data_cb", None)
+        if cb is not None:
+            cb.blockSignals(True)
+            cb.setChecked(bool(keep))
+            cb.blockSignals(False)
+        self._wait_continue_btn.setEnabled(False)
+        self._wait_cancel_btn.setEnabled(False)
+        self._finish_power_off_continue()
+
+    def _finish_power_off_continue(self) -> None:
+        if callable(self._power_off_continue_cb):
+            cb = self._power_off_continue_cb
+            self._run_manual_step_breather(cb)
+
     def _on_power_off_continue(self) -> None:
         if getattr(self, "_theme_device_prompt_active", False):
             choice = self.keep_data_confirm_choice()
@@ -7013,9 +7608,13 @@ class FlashPage(QWidget):
             if callable(cb):
                 self._run_manual_step_breather(lambda: cb(choice))
             return
-        if callable(self._power_off_continue_cb):
-            cb = self._power_off_continue_cb
-            self._run_manual_step_breather(cb)
+        if getattr(self, "_keep_data_question_active", False):
+            self._answer_keep_settings(True)
+            return
+        if self._should_ask_keep_settings():
+            self.show_keep_settings_question()
+            return
+        self._finish_power_off_continue()
 
     def set_method(self, method):
         """Record the install method chosen in Settings for this run."""
@@ -8292,6 +8891,7 @@ class FlashPage(QWidget):
 
     def set_waiting_device(self):
         self._wait_copy = "connect"
+        self._keep_data_question_active = False
         # Every connect prompt is the same card, whichever path reached it: the
         # sentence takes the band's line and the software name steps aside.
         # Leaving this to the callers made a reconnect from the retry page, or
@@ -8536,6 +9136,8 @@ class FlashPage(QWidget):
             self.dismiss_flash_question()
         if val > 0 and getattr(self, "_wait_copy", "") == "please_wait":
             self._wait_copy = "stage"
+            self._keep_data_question_active = False
+            self._sync_wait_answers()
         self._set_determinate(self._progress_bar, val)
         if self._stack.currentWidget() is self._waiting_view and not self._prompt_only:
             self._set_determinate(self._wait_progress_bar, val)
@@ -8805,7 +9407,12 @@ class FlashPage(QWidget):
         if hasattr(self, "_download_cancel_btn"):
             self._download_cancel_btn.setToolTip(tr("flash_btn_cancel"))
         copy = getattr(self, "_wait_copy", "")
-        if hasattr(self, "_wait_prompt_label") and copy == "power_off":
+        if copy == "keep_settings" and getattr(self, "_keep_data_question_active", False):
+            from html import escape
+
+            self._show_wait_question(self._keep_settings_question())
+            self._keep_data_hint.setText(f"<span>{escape(self._keep_settings_explainer())}</span>")
+        elif hasattr(self, "_wait_prompt_label") and copy == "power_off":
             self._wait_prompt_label.setText(self._power_off_prompt_text())
         elif hasattr(self, "_wait_prompt_label") and copy == "please_wait_connecting":
             self._wait_prompt_label.setText(self._wait_connecting_prompt_text())
@@ -8913,6 +9520,7 @@ class FlashPage(QWidget):
             self._render_completion_note(post_install_once=getattr(self, "_post_install_once", False))
         self._style_done_button()
         self._apply_guide_highlight()
+        self._sync_wait_answers()
         if self._prep_step_key:
             self._prep_step.setText(tr(self._prep_step_key))
         if self._step_key:
@@ -9091,12 +9699,17 @@ class FlashPage(QWidget):
     def _on_cancel_wait(self):
         """Stop the run. Before anything is written this needs no confirmation.
 
-        At the power-off step the player has not been touched: the chip goes
+        At the power-off step the player has not been touched: Cancel goes
         straight back to Select Software. Once a run is under way the same
-        chip asks first, because there the target is already mid-write. The
-        keep-data sanity check is the exception: its X reads "No", which means
-        the player is running different software, not that the install stops.
+        answer asks first, because there the target is already mid-write. The
+        keep-data sanity check is the exception: its No means the player is
+        running different software, not that the install stops. On the Keep
+        settings preference step No means "do not keep settings" and the
+        install continues.
         """
+        if getattr(self, "_keep_data_question_active", False):
+            self._answer_keep_settings(False)
+            return
         if getattr(self, "_theme_device_prompt_active", False):
             cancel_cb = getattr(self, "_theme_device_prompt_cancel_cb", None)
             self.clear_rockbox_theme_device_prompt()

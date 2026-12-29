@@ -2410,6 +2410,42 @@ _STRINGS: dict = {
         "es": "Conservar mis ajustes y mis archivos",
         "ja": "設定とメディアを保持する",
     },
+    "flash_keep_settings_question": {
+        "en": "Do you want to keep your settings?",
+        "zh-CN": "要保留您的设置吗？",
+        "de": "Möchten Sie Ihre Einstellungen behalten?",
+        "fr": "Voulez-vous conserver vos réglages ?",
+        "es": "¿Quieres conservar tus ajustes?",
+        "ja": "設定を保持しますか？",
+    },
+    "flash_keep_settings_explainer_y1": {
+        "en": "Your settings and music stay on your {model}. Only the software is replaced.",
+        "la": "Ordines tui et musica tua in {model} tuo manent. Solum programmata mutantur.",
+        "yue": "你嘅設定同音樂會保留喺你嘅 {model}。只係換咗個軟件。",
+        "zh-CN": "您的设置和音乐将保留在 {model} 上，只会替换软件。",
+        "de": "Ihre Einstellungen und Musik bleiben auf Ihrem {model}. Nur die Software wird ersetzt.",
+        "fr": "Vos réglages et votre musique restent sur votre {model}. Seul le logiciel est remplacé.",
+        "es": "Tus ajustes y tu música permanecen en tu {model}. Solo se reemplaza el software.",
+        "ja": "{model} の設定と音楽はそのまま残ります。ソフトウェアだけが置き換えられます。",
+    },
+    "flash_keep_settings_explainer_other": {
+        "en": "Your settings and media on the internal storage stay on your {model}. Only the software is replaced.",
+        "la": "Ordines tui et media in memoria interna in {model} tuo manent. Solum programmata mutantur.",
+        "ug": "ئىچكى ساقلاشتىكى تەڭشەكلىرىڭىز ۋە مېدىيا ماتېرىياللىرىڭىز {model} دا تۇرىدۇ. پەقەت يۇمشاق دېتال ئالماشتۇرۇلغان.",
+        "zh-CN": "内部存储中的设置和媒体将保留在 {model} 上，只会替换软件。",
+        "de": "Ihre Einstellungen und Medien im internen Speicher bleiben auf Ihrem {model}. Nur die Software wird ersetzt.",
+        "fr": "Vos réglages et médias sur le stockage interne restent sur votre {model}. Seul le logiciel est remplacé.",
+        "es": "Tus ajustes y archivos en el almacenamiento interno permanecen en tu {model}. Solo se reemplaza el software.",
+        "ja": "{model} の内部ストレージにある設定とメディアはそのまま残ります。ソフトウェアだけが置き換えられます。",
+    },
+    "flash_action_not_connecting": {
+        "en": "It won't connect",
+        "zh-CN": "无法连接",
+        "de": "Es verbindet nicht",
+        "fr": "Il ne se connecte pas",
+        "es": "No se conecta",
+        "ja": "接続できません",
+    },
     "keep_data_running_fmt": {
         "en": "Is {software} already installed on your {model}?",
         "zh-CN": "{software} 是否已安装在您的 {model} 上？",
@@ -2883,16 +2919,21 @@ _STRINGS: dict = {
         "ja": "{model}がUSBで接続されていることを確認してから、「次へ」を押してください",
     },
     "flash_connect_paperclip_prompt": {
-        "zh-CN": "请用卡针/回形针按下耳机插孔旁边的按钮（若未开始请再次按下，直到安装进度开始）。",
-        "en": "To put {model} into firmware update mode, press the hidden button between the headphone and USB ports with a paperclip or pin, then plug the USB cable back in.",
-        "fr": "Astuce : éteignez l'appareil en appuyant avec un trombone ou une aiguille sur le bouton caché à côté de la prise casque.",
-        "es": "Consejo: apague el dispositivo pulsando con un clip o una aguja el botón oculto junto a la toma de auriculares.",
+        "en": "Make sure the USB cable is disconnected. Then use a paperclip or pin to press the hidden button between the headphone and USB ports. This will power off your {model} and make it ready to install software. Plug the USB cable back in to continue.",
+        "la": "Fac USB funem hians. Deinde charta vel paxillo conjunctionem occultam inter portum auricularium et portum USB preme. Hoc potestatem tuam {model} exstinguet et ad programmata instituenda paratam faciet. USB funem iterum inice ut pergas.",
+        "zh-CN": "请确保 USB 电缆已断开连接。然后使用回形针或大头针按下耳机和 USB 端口之间的隐藏按钮。这会关闭您的 {model} 并使其准备好安装软件。重新插入 USB 电缆以继续。",
+        "de": "Stellen Sie sicher, dass das USB-Kabel getrennt ist. Drücken Sie dann mit einer Büroklammer oder Nadel die versteckte Taste zwischen Kopfhörer- und USB-Anschluss. Dadurch wird Ihr {model} ausgeschaltet und für die Softwareinstallation vorbereitet. Stecken Sie das USB-Kabel wieder ein, um fortzufahren.",
+        "fr": "Assurez-vous que le câble USB est débranché. Utilisez ensuite un trombone ou une épingle pour appuyer sur le bouton caché entre les ports casque et USB. Votre {model} s'éteindra et sera prêt pour l'installation du logiciel. Rebranchez le câble USB pour continuer.",
+        "es": "Asegúrese de que el cable USB esté desconectado. Luego use un clip o un alfiler para presionar el botón oculto entre los puertos de auriculares y USB. Esto apagará su {model} y lo preparará para instalar el software. Vuelva a conectar el cable USB para continuar.",
+        "ja": "USB ケーブルが抜かれていることを確認してください。次に、ペーパークリップまたはピンを使って、イヤホン端子と USB ポートの間にある隠しボタンを押します。これにより {model} の電源が切れ、ソフトウェアをインストールする準備が整います。続けるには USB ケーブルを再接続してください。",
     },
     "flash_connect_paperclip_prompt_a5": {
-        "zh-CN": "请用卡针/回形针按下电源键附近的隐藏按钮（若未开始请再次按下，直到安装进度开始）。",
-        "en": "To put your A5 into firmware update mode, press the hidden button beside the power button with a paperclip or pin, then plug the USB cable back in.",
-        "fr": "Astuce : éteignez votre A5 en appuyant avec un trombone ou une aiguille sur le bouton caché à côté du bouton d'alimentation en utilisant un trombone ou un épingle.",
-        "es": "Consejo: apague su A5 pulsando con un clip o una aguja el botón oculto junto al botón de encendido usando un clip o una aguja..",
+        "en": "Make sure the USB cable is disconnected. Then use a paperclip or pin to press the hidden button beside the power button. This will power off your A5 and make it ready to install software. Plug the USB cable back in to continue.",
+        "zh-CN": "请确保 USB 电缆已断开连接。然后使用回形针或大头针按下电源按钮旁边的隐藏按钮。这会关闭您的 A5 并使其准备好安装软件。重新插入 USB 电缆以继续。",
+        "de": "Stellen Sie sicher, dass das USB-Kabel getrennt ist. Drücken Sie dann mit einer Büroklammer oder Nadel die versteckte Taste neben dem Ein-/Ausschalter. Dadurch wird Ihr A5 ausgeschaltet und für die Softwareinstallation vorbereitet. Stecken Sie das USB-Kabel wieder ein, um fortzufahren.",
+        "fr": "Assurez-vous que le câble USB est débranché. Utilisez ensuite un trombone ou une épingle pour appuyer sur le bouton caché à côté du bouton d'alimentation. Votre A5 s'éteindra et sera prêt pour l'installation du logiciel. Rebranchez le câble USB pour continuer.",
+        "es": "Asegúrese de que el cable USB esté desconectado. Luego use un clip o un alfiler para presionar el botón oculto junto al botón de encendido. Esto apagará su A5 y lo preparará para instalar el software. Vuelva a conectar el cable USB para continuar.",
+        "ja": "USB ケーブルが抜かれていることを確認してください。次に、ペーパークリップまたはピンを使って、電源ボタンの横にある隠しボタンを押します。これにより A5 の電源が切れ、ソフトウェアをインストールする準備が整います。続けるには USB ケーブルを再接続してください。",
     },
     "flash_connect_failed_hint": {
         "zh-CN": "{model} 无法连接？尝试此操作：断开 USB，使用回形针或大头针按压重置按钮，然后重新连接 USB 线。",
@@ -2901,20 +2942,21 @@ _STRINGS: dict = {
         "es": "¿{model} no se conecta? Prueba esto: desconecta el USB, usa un clip o alfiler para presionar el botón de reinicio y luego vuelve a conectar el cable USB.",
     },
     "flash_paperclip_hint": {
-        "zh-CN": "用卡针或回形针按下耳机接口和 USB 接口之间的隐藏按钮以完全关闭您的 {model}。",
-        "en": "Fully power off your {model} by pressing the hidden button between the headphone and USB ports with a paperclip or pin.",
-        "fr": "Éteignez complètement votre {model} en appuyant sur le bouton caché entre la prise casque et le port USB à l'aide d'un trombone ou d'une aiguille.",
-        "es": "Apaga completamente tu {model} presionando el botón oculto entre el puerto de auriculares y el puerto USB con un clip o alfiler.",
-        "de": "Schalten Sie Ihr {model} vollständig aus, indem Sie die versteckte Taste zwischen Kopfhörer- und USB-Anschluss mit einer Büroklammer oder Nadel drücken.",
-        "ja": "クリップまたはピンを使用して、イヤホン端子とUSBポートの間にある隠しボタンを押して、{model}の電源を完全に切ってください。",
+        "en": "Make sure the USB cable is disconnected. Then use a paperclip or pin to press the hidden button between the headphone and USB ports. This will power off your {model} and make it ready to install software.",
+        "la": "Fac USB funem hians. Deinde charta vel paxillo conjunctionem occultam inter portum auricularium et portum USB preme. Hoc potestatem tuam {model} exstinguet et ad programmata instituenda paratam faciet.",
+        "zh-CN": "请确保 USB 电缆已断开连接。然后使用回形针或大头针按下耳机和 USB 端口之间的隐藏按钮。这会关闭您的 {model} 并使其准备好安装软件。",
+        "de": "Stellen Sie sicher, dass das USB-Kabel getrennt ist. Drücken Sie dann mit einer Büroklammer oder Nadel die versteckte Taste zwischen Kopfhörer- und USB-Anschluss. Dadurch wird Ihr {model} ausgeschaltet und für die Softwareinstallation vorbereitet.",
+        "fr": "Assurez-vous que le câble USB est débranché. Utilisez ensuite un trombone ou une épingle pour appuyer sur le bouton caché entre les ports casque et USB. Votre {model} s'éteindra et sera prêt pour l'installation du logiciel.",
+        "es": "Asegúrese de que el cable USB esté desconectado. Luego use un clip o un alfiler para presionar el botón oculto entre los puertos de auriculares y USB. Esto apagará su {model} y lo preparará para instalar el software.",
+        "ja": "USB ケーブルが抜かれていることを確認してください。次に、ペーパークリップまたはピンを使って、イヤホン端子と USB ポートの間にある隠しボタンを押します。これにより {model} の電源が切れ、ソフトウェアをインストールする準備が整います。",
     },
     "flash_paperclip_hint_a5": {
-        "zh-CN": "用卡针或回形针按下电源键旁边的隐藏按钮以完全关闭您的 A5。",
-        "en": "Fully power off your A5 by pressing the hidden button beside the power button with a paperclip or pin.",
-        "fr": "Éteignez complètement votre A5 en appuyant sur le bouton caché à côté du bouton d'alimentation à l'aide d'un trombone ou d'une aiguille.",
-        "es": "Apaga completamente tu A5 presionando el botón oculto al lado del botón de encendido con un clip o alfiler.",
-        "de": "Schalten Sie Ihr A5 vollständig aus, indem Sie die versteckte Taste neben dem Ein-/Ausschalter mit einer Büroklammer oder Nadel drücken.",
-        "ja": "クリップまたはピンを使用して、電源ボタンの横にある隠しボタンを押して、A5の電源を完全に切ってください。",
+        "en": "Make sure the USB cable is disconnected. Then use a paperclip or pin to press the hidden button beside the power button. This will power off your A5 and make it ready to install software.",
+        "zh-CN": "请确保 USB 电缆已断开连接。然后使用回形针或大头针按下电源按钮旁边的隐藏按钮。这会关闭您的 A5 并使其准备好安装软件。",
+        "de": "Stellen Sie sicher, dass das USB-Kabel getrennt ist. Drücken Sie dann mit einer Büroklammer oder Nadel die versteckte Taste neben dem Ein-/Ausschalter. Dadurch wird Ihr A5 ausgeschaltet und für die Softwareinstallation vorbereitet.",
+        "fr": "Assurez-vous que le câble USB est débranché. Utilisez ensuite un trombone ou une épingle pour appuyer sur le bouton caché à côté du bouton d'alimentation. Votre A5 s'éteindra et sera prêt pour l'installation du logiciel.",
+        "es": "Asegúrese de que el cable USB esté desconectado. Luego use un clip o un alfiler para presionar el botón oculto junto al botón de encendido. Esto apagará su A5 y lo preparará para instalar el software.",
+        "ja": "USB ケーブルが抜かれていることを確認してください。次に、ペーパークリップまたはピンを使って、電源ボタンの横にある隠しボタンを押します。これにより A5 の電源が切れ、ソフトウェアをインストールする準備が整います。",
     },
     "flash_paperclip_driver_hint": {
         "en": "If it still doesn't connect, you may need to install the {link}.",
@@ -8766,7 +8808,19 @@ def brand_term(text: str) -> str:
 
     if is_mediatek_installer():
         return text
-    return text.replace("Firmware", "Software").replace("firmware", "software")
+    # "Firmware Update mode" is the player's own mode name; keep it intact
+    # instead of rewriting it to "Software Update mode".
+    saved: list[str] = []
+
+    def _keep_mode(match: re.Match) -> str:
+        saved.append(match.group(0))
+        return f"\ue000{len(saved) - 1}\ue001"
+
+    text = re.sub(r"(?i)firmware update mode", _keep_mode, text)
+    text = text.replace("Firmware", "Software").replace("firmware", "software")
+    for index, original in enumerate(saved):
+        text = text.replace(f"\ue000{index}\ue001", original)
+    return text
 
 
 class _Translator:
