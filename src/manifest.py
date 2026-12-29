@@ -16,6 +16,17 @@ over the device registry. Entries without it take the registry's brand for
 their model; an unknown model counts as Innioasis (see
 ``catalog.package_brand``).
 
+``project_site``, ``www_url``, ``chat_url``, ``issues_url``, ``author`` and
+``author_url`` credit the firmware and power the header action buttons above
+the release notes. ``software_site_url`` opens ``www_url`` or ``project_site``,
+falling back to ``post_install`` and then ``repo``. ``firmware_website_url``
+skips direct GitHub repo pages in ``post_install`` / ``post_install_2``
+(while keeping ``*.github.io`` sites). ``firmware_issues_url`` prefers
+``issues_url`` then ``https://github.com/<repo>/issues``. ``firmware_chat_url``
+returns ``chat_url`` only when published. ``author_profile_url`` prefers
+``author_url`` then the GitHub owner of ``repo``. Every off-site click goes
+through ``open_browser``, which uses the site forwarder.
+
 ``portable_zips`` (or the legacy ``portable_zip``) names one or more
 Portable Flashing Zip Packager mirrors for the release, comma separated. The
 catalogue then downloads the portable package a mirror built for the current
@@ -26,6 +37,7 @@ turned into firmware entries; the app-update placeholder package is skipped
 (our own update checker handles app updates).
 """
 
+import dataclasses
 import logging
 import re
 import time
@@ -212,6 +224,15 @@ def parse_manifest_xml(xml_text: str):
     return entries
 
 
+def _http_url(value) -> str:
+    """Return *value* when it is an http(s) URL, otherwise an empty string."""
+    text = str(value or "").strip()
+    lowered = text.lower()
+    if lowered.startswith("https://") or lowered.startswith("http://"):
+        return text
+    return ""
+
+
 def _packages_from_mapping(mapping: dict, description: str = "") -> list[FirmwarePackage]:
     """Convert a single manifest ``<package/>`` attribute dict or JSON feed
     package object into one or more ``FirmwarePackage`` entries."""
@@ -396,6 +417,12 @@ def _packages_from_mapping(mapping: dict, description: str = "") -> list[Firmwar
         type_b_asset = str(mapping.get("type_b_asset") or "").strip()
         asset_pattern = str(mapping.get("asset_pattern") or "").strip()
         raw_slug = str(mapping.get("slug") or "").strip()
+        project_site = _http_url(mapping.get("project_site") or "")
+        www_url = _http_url(mapping.get("www_url") or "")
+        chat_url = _http_url(mapping.get("chat_url") or "")
+        issues_url = _http_url(mapping.get("issues_url") or "")
+        author = str(mapping.get("author") or "").strip()
+        author_url = _http_url(mapping.get("author_url") or "")
     except Exception:
         return out
 
@@ -461,6 +488,12 @@ def _packages_from_mapping(mapping: dict, description: str = "") -> list[Firmwar
                 rb_themes_path_fix=rb_themes_path_fix,
                 is_rockbox_android_port=is_rockbox_android_port,
                 is_rockbox_port=is_rockbox_port,
+                project_site=project_site,
+                www_url=www_url,
+                chat_url=chat_url,
+                issues_url=issues_url,
+                author=author,
+                author_url=author_url,
             )
         )
     return out
@@ -517,7 +550,7 @@ def fetch_manifest():
             entries = parse_manifest_xml(text)
             if entries:
                 logger.info("Live catalog: %d packages from %s", len(entries), url)
-                return entries
+                return with_bundled_credits(entries)
         except Exception as e:
             logger.debug("Manifest fetch failed for %s: %s", url, e)
 
@@ -528,7 +561,7 @@ def fetch_manifest():
         entries = parse_manifest_packages(feed_pkgs)
         if entries:
             logger.info("Live catalog: %d packages from innioasis.app fallback feed", len(entries))
-            return entries
+            return with_bundled_credits(entries)
     except Exception as e:
         logger.debug("Fallback feed manifest lookup failed: %s", e)
 
@@ -574,7 +607,13 @@ def cache_manifest(entries):
              "do_not_keep_data": bool(getattr(e, "do_not_keep_data", False)),
              "post_install_once": bool(getattr(e, "post_install_once", False)),
              "PMT_format_needed": bool(getattr(e, "pmt_format_needed", False)),
-             "description": getattr(e, "description", "") or ""}
+             "description": getattr(e, "description", "") or "",
+             "project_site": getattr(e, "project_site", "") or "",
+             "www_url": getattr(e, "www_url", "") or "",
+             "chat_url": getattr(e, "chat_url", "") or "",
+             "issues_url": getattr(e, "issues_url", "") or "",
+             "author": getattr(e, "author", "") or "",
+             "author_url": getattr(e, "author_url", "") or ""}
             for e in entries
         ]
         _cache_root().joinpath("packages.json").write_text(
@@ -628,7 +667,7 @@ def load_cached_manifest(max_age=MANIFEST_CACHE_TTL_SECONDS):
                             e["is_240p_rockbox"] = True
             except Exception:
                 pass
-        return [
+        entries = [
             FirmwarePackage(
                 slug=e.get("slug", ""), name=e.get("name", ""),
                 model=e.get("device", ""), repo=e.get("repo", ""),
@@ -666,33 +705,350 @@ def load_cached_manifest(max_age=MANIFEST_CACHE_TTL_SECONDS):
                     e.get("PMT_format_needed", e.get("pmt_format_needed", False))
                 ),
                 description=e.get("description", "") or "",
+                project_site=_http_url(e.get("project_site") or ""),
+                www_url=_http_url(e.get("www_url") or ""),
+                chat_url=_http_url(e.get("chat_url") or ""),
+                issues_url=_http_url(e.get("issues_url") or ""),
+                author=str(e.get("author") or "").strip(),
+                author_url=_http_url(e.get("author_url") or ""),
             )
             for e in data
             if e.get("name") and e.get("repo")
         ]
+        return with_bundled_credits(entries)
     except Exception as e:
         logger.debug("Manifest cache read failed: %s", e)
         return None
 
 
-def load_snapshot_manifest():
-    """Parse the manifest snapshot bundled with the app (or last downloaded).
+def _is_github_repo_url(url) -> bool:
+    """True when *url* points directly to a ``github.com/<owner>/<repo>`` page.
 
-    Used only when neither the parsed cache nor the network produced entries:
-    a fresh install with no connection still lists firmware from the copy
-    baked in at packaging time (``assets/online/slidia_manifest.xml``).
+    GitHub Pages sites (``*.github.io``) return False because they are
+    standalone project websites rather than direct repository pages.
     """
+    cleaned = _http_url(url)
+    if not cleaned:
+        return False
+    try:
+        from urllib.parse import urlsplit
+
+        parsed = urlsplit(cleaned)
+    except Exception:
+        return False
+    host = (parsed.hostname or "").lower()
+    if host not in ("github.com", "www.github.com"):
+        return False
+    parts = [p for p in parsed.path.split("/") if p]
+    if len(parts) < 2:
+        return False
+    owner = parts[0].strip().lower()
+    return bool(owner) and owner not in ("orgs", "apps", "marketplace", "topics", "features")
+
+
+def _github_repo_path_from_url(url) -> str:
+    """Return ``owner/repo`` from a github.com repository URL, or empty string."""
+    if not _is_github_repo_url(url):
+        return ""
+    try:
+        from urllib.parse import urlsplit
+
+        parts = [p for p in urlsplit(_http_url(url)).path.split("/") if p]
+    except Exception:
+        return ""
+    if len(parts) < 2:
+        return ""
+    owner = parts[0].strip()
+    repo_name = parts[1].strip()
+    if repo_name.endswith(".git"):
+        repo_name = repo_name[:-4]
+    if not owner or not repo_name or " " in owner or " " in repo_name:
+        return ""
+    return f"{owner}/{repo_name}"
+
+
+def _github_repo_path(package, rel=None) -> str:
+    """Resolve ``owner/repo`` from *package.repo* or release URLs in *rel*."""
+    if package is not None:
+        raw_repo = str(getattr(package, "repo", "") or "").strip().strip("/")
+        if raw_repo:
+            if _http_url(raw_repo):
+                from_url = _github_repo_path_from_url(raw_repo)
+                if from_url:
+                    return from_url
+            elif "/" in raw_repo and " " not in raw_repo:
+                parts = [p.strip() for p in raw_repo.split("/") if p.strip()]
+                if len(parts) >= 2:
+                    repo_name = parts[1][:-4] if parts[1].endswith(".git") else parts[1]
+                    if parts[0] and repo_name:
+                        return f"{parts[0]}/{repo_name}"
+    if isinstance(rel, dict):
+        candidates = [rel.get("html_url"), rel.get("download_url")]
+        assets = rel.get("assets")
+        if isinstance(assets, (list, tuple)):
+            for asset in assets:
+                if isinstance(asset, dict):
+                    candidates.append(asset.get("browser_download_url"))
+        for candidate in candidates:
+            from_url = _github_repo_path_from_url(candidate)
+            if from_url:
+                return from_url
+    return ""
+
+
+def _repo_fallback_url(package) -> str:
+    if package is None:
+        return ""
+    repo = str(getattr(package, "repo", "") or "").strip().strip("/")
+    direct_repo = _http_url(repo)
+    if direct_repo:
+        return direct_repo
+    if "/" in repo and " " not in repo:
+        return "https://github.com/" + repo
+    return ""
+
+
+def software_site_url(package) -> str:
+    """Page the software name should open.
+
+    ``www_url`` and ``project_site`` win. A post-install instructions URL is
+    next when the catalogue has no project page. The GitHub repository is the
+    last resort, built from ``repo`` because every release already names one.
+    """
+    if package is None:
+        return ""
+    for key in ("www_url", "project_site", "post_install", "post_install_2"):
+        url = _http_url(getattr(package, key, ""))
+        if url:
+            return url
+    return _repo_fallback_url(package)
+
+
+def firmware_issues_url(package, rel=None) -> str:
+    """Bug/issues link for the firmware header action button.
+
+    Uses ``issues_url`` when explicitly configured; otherwise derives
+    ``https://github.com/<owner>/<repo>/issues`` from ``repo`` (or ``rel``).
+    """
+    if package is not None:
+        specified = _http_url(getattr(package, "issues_url", ""))
+        if specified:
+            return specified
+    repo_path = _github_repo_path(package, rel=rel)
+    if repo_path:
+        return f"https://github.com/{repo_path}/issues"
+    return ""
+
+
+def firmware_chat_url(package) -> str:
+    """Community chat link (Discord, Fluxer, Matrix) when published."""
+    if package is None:
+        return ""
+    return _http_url(getattr(package, "chat_url", ""))
+
+
+def firmware_website_url(package) -> str:
+    """Project website link for the website globe action button.
+
+    Precedence:
+    1. ``www_url`` if set.
+    2. ``project_site`` if set.
+    3. ``post_install`` / ``post_install_2`` only when NOT a direct
+       ``github.com/<owner>/<repo>`` URL (``*.github.io`` sites are allowed).
+    4. Fallback to ``https://github.com/<repo>``.
+    """
+    if package is None:
+        return ""
+    for key in ("www_url", "project_site"):
+        url = _http_url(getattr(package, key, ""))
+        if url:
+            return url
+    for key in ("post_install", "post_install_2"):
+        guide = _http_url(getattr(package, key, ""))
+        if guide and not _is_github_repo_url(guide):
+            return guide
+    return _repo_fallback_url(package)
+
+
+def _github_owner_from_url(url) -> str:
+    """Return the GitHub owner segment from a github.com URL, or empty string."""
+    cleaned = _http_url(url)
+    if not cleaned:
+        return ""
+    try:
+        from urllib.parse import urlsplit
+
+        parsed = urlsplit(cleaned)
+    except Exception:
+        return ""
+    host = (parsed.hostname or "").lower()
+    if host not in ("github.com", "www.github.com"):
+        return ""
+    parts = [p for p in parsed.path.split("/") if p]
+    if len(parts) < 2:
+        return ""
+    owner = parts[0].strip()
+    if not owner or " " in owner or owner.lower() in ("orgs", "apps", "marketplace", "topics", "features"):
+        return ""
+    return owner
+
+
+def _rel_github_owner(rel) -> str:
+    """Derive a GitHub owner handle from release URLs in *rel*."""
+    if not isinstance(rel, dict):
+        return ""
+    candidates = [rel.get("html_url"), rel.get("download_url")]
+    assets = rel.get("assets")
+    if isinstance(assets, (list, tuple)):
+        for asset in assets:
+            if isinstance(asset, dict):
+                candidates.append(asset.get("browser_download_url"))
+    for candidate in candidates:
+        owner = _github_owner_from_url(candidate)
+        if owner:
+            return owner
+    return ""
+
+
+def _repo_github_owner(package) -> str:
+    if package is None:
+        return ""
+    repo = str(getattr(package, "repo", "") or "").strip().strip("/")
+    if _http_url(repo):
+        return _github_owner_from_url(repo)
+    owner = repo.split("/", 1)[0].strip()
+    if owner and "/" in repo and " " not in owner:
+        return owner
+    return ""
+
+
+def author_profile_url(package, rel=None) -> str:
+    """Author link, derived from release metadata or repository when omitted."""
+    if package is not None:
+        specified = _http_url(getattr(package, "author_url", ""))
+        if specified:
+            return specified
+    if isinstance(rel, dict):
+        rel_author_url = _http_url(rel.get("author_url"))
+        if rel_author_url:
+            return rel_author_url
+        rel_author = rel.get("author")
+        if isinstance(rel_author, dict):
+            html = _http_url(rel_author.get("html_url"))
+            if html:
+                return html
+        rel_owner = _rel_github_owner(rel)
+        if rel_owner:
+            return "https://github.com/" + rel_owner
+    owner = _repo_github_owner(package)
+    if owner:
+        return "https://github.com/" + owner
+    return ""
+
+
+def author_display_name(package, rel=None) -> str:
+    """Author display name from *package*, *rel* metadata, or repo owner."""
+    if package is not None:
+        author = str(getattr(package, "author", "") or "").strip()
+        if author:
+            return author
+    if isinstance(rel, dict):
+        rel_author = rel.get("author")
+        if isinstance(rel_author, dict):
+            login = str(rel_author.get("login") or rel_author.get("name") or "").strip()
+            if login:
+                return login
+        elif isinstance(rel_author, str) and rel_author.strip():
+            return rel_author.strip()
+        rel_owner = _rel_github_owner(rel)
+        if rel_owner:
+            return rel_owner
+    return _repo_github_owner(package)
+
+
+def with_bundled_credits(entries):
+    """Fill author and project links the live catalogue has not published yet.
+
+    The bundled snapshot is the copy this build ships. A live manifest that
+    predates ``project_site``, ``author`` and ``author_url`` still lists the
+    same repositories, so those credits are copied across when the live row
+    left them empty. A live value always wins.
+    """
+    if not entries:
+        return entries
     try:
         from . import online_data
 
-        text = online_data.read_text("slidia_manifest.xml")
+        snapshot = parse_manifest_xml(online_data.bundled_text("slidia_manifest.xml")) or []
+    except Exception:
+        return entries
+    by_name_repo = {}
+    by_repo = {}
+    for item in snapshot:
+        name = str(item.name or "").strip().lower()
+        repo = str(item.repo or "").strip().lower()
+        model = str(item.model or "").strip().upper()
+        if not repo:
+            continue
+        if name:
+            by_name_repo.setdefault((name, repo, model), item)
+        by_repo.setdefault((repo, model), item)
+    filled = []
+    for entry in entries:
+        name = str(entry.name or "").strip().lower()
+        repo = str(entry.repo or "").strip().lower()
+        model = str(entry.model or "").strip().upper()
+        source = by_name_repo.get((name, repo, model)) if name else None
+        if source is None:
+            source = by_repo.get((repo, model))
+        if source is None:
+            filled.append(entry)
+            continue
+        updates = {}
+        for attr in ("project_site", "www_url", "chat_url", "issues_url", "author", "author_url"):
+            if not getattr(entry, attr, "") and getattr(source, attr, ""):
+                updates[attr] = getattr(source, attr)
+        filled.append(dataclasses.replace(entry, **updates) if updates else entry)
+    return filled
+
+
+def load_snapshot_manifest():
+    """Parse the manifest snapshot bundled with the app (falling back to cached).
+
+    Used only when neither the parsed cache nor the network produced entries:
+    a fresh install with no connection still lists firmware from the copy
+    baked in at packaging time (``assets/online/slidia_manifest.xml``), falling
+    back to a cached copy only if the bundled asset is empty.
+    """
+    from_bundled = True
+    try:
+        from . import online_data
+
+        read_fn = getattr(online_data, "read_text", None)
+        read_patched = (
+            read_fn is None
+            or getattr(read_fn, "__qualname__", "") != "read_text"
+            or getattr(read_fn, "__module__", "") != online_data.__name__
+        )
+        if read_patched:
+            from_bundled = False
+            text = online_data.read_text("slidia_manifest.xml")
+        else:
+            text = online_data.bundled_text("slidia_manifest.xml")
+            if not (text or "").strip():
+                from_bundled = False
+                text = online_data.cached_text("slidia_manifest.xml")
     except Exception as e:
         logger.debug("Manifest snapshot unreadable: %s", e)
         return None
-    if not text.strip():
+    if not (text or "").strip():
         return None
     entries = parse_manifest_xml(text)
-    return entries or None
+    if not entries:
+        return None
+    if not from_bundled:
+        entries = with_bundled_credits(entries)
+    return entries
 
 
 def refresh_catalog(force_refresh=False, check_releases=True, allow_release_network=False):
@@ -714,6 +1070,7 @@ def refresh_catalog(force_refresh=False, check_releases=True, allow_release_netw
 
     fetched = fetch_manifest()
     if fetched:
+        fetched = with_bundled_credits(fetched)
         cache_manifest(fetched)
         entries = fetched
     else:
@@ -728,7 +1085,7 @@ def refresh_catalog(force_refresh=False, check_releases=True, allow_release_netw
                 len(existing),
             )
             return existing
-        entries = load_cached_manifest()
+        entries = with_bundled_credits(load_cached_manifest())
     if not entries:
         # Baked in at build time: no connection, no cache, still a catalogue.
         entries = load_snapshot_manifest()

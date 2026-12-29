@@ -183,3 +183,160 @@ def prepare_qt_environment(
     if changes:
         logger.info("Linux Qt environment adjusted: %s", ", ".join(changes))
     return changes
+
+
+_TILING_WM_TOKENS = (
+    "hyprland",
+    "sway",
+    "i3",
+    "bspwm",
+    "dwm",
+    "qtile",
+    "awesome",
+    "river",
+    "niri",
+    "xmonad",
+    "herbstluftwm",
+)
+
+
+def _desktop_blob(environ=None) -> str:
+    env = os.environ if environ is None else environ
+    parts = [
+        str(env.get(key, "") or "")
+        for key in (
+            "XDG_CURRENT_DESKTOP",
+            "XDG_SESSION_DESKTOP",
+            "DESKTOP_SESSION",
+        )
+    ]
+    if env.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        parts.append("hyprland")
+    if env.get("SWAYSOCK"):
+        parts.append("sway")
+    if env.get("I3SOCK"):
+        parts.append("i3")
+    if env.get("KDE_FULL_SESSION"):
+        parts.append("kde")
+    return " ".join(parts).lower()
+
+
+def is_wayland_session(environ=None) -> bool:
+    """True when the Linux session runs on Wayland."""
+    env = os.environ if environ is None else environ
+    session_type = str(env.get("XDG_SESSION_TYPE", "") or "").strip().lower()
+    if session_type == "wayland":
+        return True
+    return bool(env.get("WAYLAND_DISPLAY"))
+
+
+def is_tiling_wm(environ=None) -> bool:
+    """True when running inside a tiling window manager (Hyprland, Sway, i3, etc.)."""
+    blob = _desktop_blob(environ)
+    return any(token in blob for token in _TILING_WM_TOKENS)
+
+
+def detect_linux_desktop(environ=None) -> str:
+    """Identify the active Linux desktop environment or tiling compositor.
+
+    Returns one of ``"kde"``, ``"gnome"``, ``"xfce"``, ``"cinnamon"``,
+    ``"mate"``, ``"lxqt"``, ``"budgie"``, a tiling WM name (``"hyprland"``,
+    ``"sway"``, ``"i3"``, ...), ``"wayland"``, or ``"other"``.
+    """
+    blob = _desktop_blob(environ)
+    for token in _TILING_WM_TOKENS:
+        if token in blob:
+            return token
+    if "kde" in blob or "plasma" in blob:
+        return "kde"
+    if "gnome" in blob or "ubuntu" in blob or "zorin" in blob or "pop" in blob:
+        return "gnome"
+    if "xfce" in blob:
+        return "xfce"
+    if "cinnamon" in blob:
+        return "cinnamon"
+    if "mate" in blob:
+        return "mate"
+    if "lxqt" in blob:
+        return "lxqt"
+    if "budgie" in blob:
+        return "budgie"
+    if is_wayland_session(environ):
+        return "wayland"
+    return "other"
+
+
+def preferred_blur_backend(environ=None, platform_name: str | None = None) -> str:
+    """Select the safest native blur hint mechanism for the Linux session.
+
+    Returns ``"kde_x11"`` on KDE Plasma under X11 (``_KDE_NET_WM_BLUR_BEHIND_REGION``),
+    ``"kde_wayland"`` on KDE Plasma under Wayland (compositor protocol only),
+    or ``"none"``.
+    """
+    if platform_name is None:
+        platform_name = sys.platform
+    if not str(platform_name).startswith("linux"):
+        return "none"
+    env = os.environ if environ is None else environ
+    if detect_linux_desktop(env) != "kde":
+        return "none"
+    qpa = str(env.get("QT_QPA_PLATFORM", "") or "").lower()
+    if "wayland" in qpa or (is_wayland_session(env) and "xcb" not in qpa):
+        return "kde_wayland"
+    if env.get("DISPLAY"):
+        return "kde_x11"
+    return "none"
+
+
+def desktop_surface_tokens(
+    desktop: str | None = None, *, dark: bool = False
+) -> dict[str, str]:
+    """Return HIG-aligned surface colour tokens for GNOME/libadwaita or KDE Breeze."""
+    name = (desktop or detect_linux_desktop()).lower()
+    if name == "gnome":
+        if dark:
+            return {
+                "bg": "#242424",
+                "bg_nav": "#303030",
+                "bg_card": "#2e2e2e",
+                "bg_elev": "#383838",
+                "border": "#454545",
+            }
+        return {
+            "bg": "#fafafa",
+            "bg_nav": "#ebebeb",
+            "bg_card": "#ffffff",
+            "bg_elev": "#f2f2f2",
+            "border": "#d5d5d5",
+        }
+    if name == "kde":
+        if dark:
+            return {
+                "bg": "#202326",
+                "bg_nav": "#1b1e20",
+                "bg_card": "#292c30",
+                "bg_elev": "#31363b",
+                "border": "#454b52",
+            }
+        return {
+            "bg": "#eff0f1",
+            "bg_nav": "#e3e5e7",
+            "bg_card": "#fcfcfc",
+            "bg_elev": "#f7f7f7",
+            "border": "#bdc3c7",
+        }
+    if dark:
+        return {
+            "bg": "#1e2227",
+            "bg_nav": "#1a1d22",
+            "bg_card": "#252932",
+            "bg_elev": "#2b303c",
+            "border": "#3e4451",
+        }
+    return {
+        "bg": "#f8fafc",
+        "bg_nav": "#f1f5f9",
+        "bg_card": "#ffffff",
+        "bg_elev": "#f1f5f9",
+        "border": "#cbd5e1",
+    }

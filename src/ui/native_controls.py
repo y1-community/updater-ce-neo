@@ -25,7 +25,7 @@ import sys
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QTimer, Qt
 from PySide6.QtGui import QColor, QGuiApplication
-from PySide6.QtWidgets import QComboBox
+from PySide6.QtWidgets import QComboBox, QPushButton
 
 logger = logging.getLogger(__name__)
 
@@ -216,14 +216,44 @@ def _macos_major_version() -> int:
 
 
 def _glass_available() -> bool:
-    """Liquid Glass bezels exist from macOS 26 on."""
-    if _macos_major_version() < 26:
-        return False
+    """Liquid Glass bezels exist from macOS 26 on, unless Reduce Transparency is on."""
+    try:
+        from .glass import chrome_material
+
+        if chrome_material() != "liquid_glass":
+            return False
+    except Exception:
+        if _macos_major_version() < 26:
+            return False
     try:
         from AppKit import NSBezelStyleGlass  # noqa: F401
     except Exception:
         return False
     return True
+
+
+def liquid_glass_controls_available() -> bool:
+    """True when AppKit can draw Liquid Glass push buttons in this process."""
+    return native_round_buttons_available() and _glass_available()
+
+
+def _sync_appkit_first_responder(native_view, has_focus: bool) -> None:
+    """Sync Qt focus onto an AppKit overlay NSView when its NSWindow is key."""
+    if native_view is None:
+        return
+    try:
+        win = native_view.window()
+        if win is None or not win.isKeyWindow():
+            return
+        if has_focus:
+            if win.firstResponder() is not native_view:
+                win.makeFirstResponder_(native_view)
+        elif win.firstResponder() is native_view:
+            sv = native_view.superview()
+            if sv is not None:
+                win.makeFirstResponder_(sv)
+    except Exception:
+        pass
 
 
 class NativeRoundChip:
@@ -248,6 +278,7 @@ class NativeRoundChip:
         self._glass = False
         self._failed = False
         self._filter = None
+        self._syncing_focus = False
 
     # -- state ---------------------------------------------------------
     @property
@@ -316,7 +347,7 @@ class NativeRoundChip:
         from AppKit import (
             NSBezelStyleCircular,
             NSButton,
-            NSFocusRingTypeNone,
+            NSFocusRingTypeDefault,
             NSImageOnly,
             NSImageScaleProportionallyDown,
         )
@@ -359,7 +390,7 @@ class NativeRoundChip:
         button.setTitle_("")
         button.setImagePosition_(NSImageOnly)
         button.setImageScaling_(NSImageScaleProportionallyDown)
-        button.setFocusRingType_(NSFocusRingTypeNone)
+        button.setFocusRingType_(NSFocusRingTypeDefault)
 
         target = _chip_target_class().alloc().init()
         target._chip = self
@@ -377,6 +408,16 @@ class NativeRoundChip:
         view.addSubview_(button)
 
         self._install_filter()
+        self._sync_focus()
+
+    def _sync_focus(self) -> None:
+        if not self.live or self._syncing_focus:
+            return
+        self._syncing_focus = True
+        try:
+            _sync_appkit_first_responder(self._button, bool(self._host.hasFocus()))
+        finally:
+            self._syncing_focus = False
 
     def _find_scroll_area(self):
         from PySide6.QtWidgets import QAbstractScrollArea
@@ -412,6 +453,8 @@ class NativeRoundChip:
                             self._chip._button.setHidden_(True)
                     elif t == QEvent.Type.Show:
                         self._chip.sync_frame()
+                    elif t in (QEvent.Type.FocusIn, QEvent.Type.FocusOut):
+                        self._chip._sync_focus()
                 return False
 
         self._filter = _HostFilter(self)
@@ -599,6 +642,7 @@ class NativeSegmentedPair:
         self._target = None
         self._failed = False
         self._filter = None
+        self._syncing_focus = False
 
     @property
     def live(self) -> bool:
@@ -625,6 +669,7 @@ class NativeSegmentedPair:
 
     def _build(self) -> None:
         from AppKit import (
+            NSFocusRingTypeDefault,
             NSSegmentedControl,
             NSSegmentSwitchTrackingMomentary,
             NSSegmentStyleTexturedRounded,
@@ -645,6 +690,8 @@ class NativeSegmentedPair:
         control.setSegmentCount_(2)
         control.setTrackingMode_(NSSegmentSwitchTrackingMomentary)
         control.setSegmentStyle_(NSSegmentStyleTexturedRounded)
+        if hasattr(control, "setFocusRingType_"):
+            control.setFocusRingType_(NSFocusRingTypeDefault)
 
         half_w = float(frame.size.width) / 2.0
         control.setWidth_forSegment_(half_w, 0)
@@ -667,7 +714,21 @@ class NativeSegmentedPair:
         control.setHidden_(not visible)
         view.addSubview_(control)
         self._install_filter()
+        self._sync_focus()
         QTimer.singleShot(0, self.sync_frame)
+
+    def _sync_focus(self) -> None:
+        if not self.live or self._syncing_focus:
+            return
+        self._syncing_focus = True
+        try:
+            focused = bool(
+                self._host.hasFocus()
+                or (self._companion is not None and self._companion.hasFocus())
+            )
+            _sync_appkit_first_responder(self._control, focused)
+        finally:
+            self._syncing_focus = False
 
     def _sync_content(self) -> None:
         if not self.live:
@@ -839,6 +900,8 @@ class NativeSegmentedPair:
                         self._pair.sync_frame()
                     elif t == QEvent.Type.EnabledChange:
                         self._pair._sync_content()
+                    elif t in (QEvent.Type.FocusIn, QEvent.Type.FocusOut):
+                        self._pair._sync_focus()
                 return False
 
         self._filter = _PairFilter(self)
@@ -1080,3 +1143,279 @@ def install_native_combo_menus(app) -> bool:
         return False
     app._native_combo_filter = filt
     return True
+
+
+_push_target_class = None
+
+
+def _push_target_class_obj():
+    """AppKit target that forwards a glass push-button click to Qt."""
+    global _push_target_class
+    if _push_target_class is not None:
+        return _push_target_class
+    import objc
+    from AppKit import NSObject
+
+    try:
+        cls = objc.lookUpClass("InnioasisGlassPushTarget")
+    except objc.nosuchclass_error:
+        cls = None
+
+    if cls is None:
+
+        class InnioasisGlassPushTarget(NSObject):
+            def pushClicked_(self, sender):  # noqa: N802 (ObjC selector)
+                owner = getattr(self, "_owner", None)
+                if owner is not None:
+                    owner._emit_click()
+
+        cls = InnioasisGlassPushTarget
+    _push_target_class = cls
+    return cls
+
+
+class NativeGlassPushButton:
+    """An AppKit Liquid Glass NSButton sitting on a Qt QPushButton slot.
+
+    The Qt button keeps layout, tooltip, enabled state and ``clicked``. AppKit
+    draws the glass bezel. Older macOS, Reduce Transparency, Windows and Linux
+    never attach this overlay.
+    """
+
+    def __init__(self, host: QPushButton, *, prominent: bool = False):
+        self._host = host
+        self._prominent = bool(prominent)
+        self._button = None
+        self._target = None
+        self._failed = False
+        self._filter = None
+        self._syncing_focus = False
+
+    @property
+    def live(self) -> bool:
+        return self._button is not None
+
+    def attach(self) -> bool:
+        if self.live:
+            self.sync()
+            return self.live
+        if self._failed or not liquid_glass_controls_available():
+            return False
+        win = self._host.window()
+        if win is None or not win.isVisible():
+            return False
+        try:
+            self._build()
+        except Exception:
+            logger.debug("could not attach the glass push button", exc_info=True)
+            self._failed = True
+            self._button = None
+        if self.live:
+            self._host._native_glass_live = True
+            self._host.update()
+        return self.live
+
+    def sync(self) -> None:
+        if not self.live:
+            return
+        if not liquid_glass_controls_available():
+            self.detach()
+            return
+        self._apply_title()
+        self._apply_icon()
+        self._button.setEnabled_(bool(self._host.isEnabled()))
+        self.sync_frame()
+
+    def sync_frame(self) -> None:
+        if not self.live:
+            return
+        try:
+            win = self._host.window()
+            visible = bool(
+                win
+                and win.isVisible()
+                and self._host.isVisible()
+                and self._host.isVisibleTo(win)
+            )
+            self._button.setHidden_(not visible)
+            if visible:
+                self._button.setFrame_(self._frame_rect())
+        except Exception:
+            pass
+
+    def detach(self) -> None:
+        self._host._native_glass_live = False
+        if self._filter is not None:
+            try:
+                self._host.removeEventFilter(self._filter)
+            except Exception:
+                pass
+            self._filter = None
+        if self._button is not None:
+            try:
+                self._button.removeFromSuperview()
+            except Exception:
+                pass
+        self._button = None
+        self._target = None
+        self._host.update()
+
+    def _build(self) -> None:
+        from AppKit import (
+            NSBezelStyleGlass,
+            NSButton,
+            NSButtonTypeMomentaryPushIn,
+            NSFocusRingTypeDefault,
+        )
+
+        from .glass import _get_nsview
+
+        win = self._host.window()
+        view = _get_nsview(win) if win is not None else None
+        if view is None:
+            raise RuntimeError("the host window has no NSView yet")
+
+        button = NSButton.alloc().initWithFrame_(self._frame_rect(view))
+        button.setButtonType_(NSButtonTypeMomentaryPushIn)
+        button.setBezelStyle_(NSBezelStyleGlass)
+        button.setBordered_(True)
+        if self._prominent and hasattr(button, "setTintProminence_"):
+            button.setTintProminence_(1)
+        button.setFocusRingType_(NSFocusRingTypeDefault)
+        target = _push_target_class_obj().alloc().init()
+        target._owner = self
+        button.setTarget_(target)
+        button.setAction_("pushClicked:")
+        self._target = target
+        self._button = button
+        self._apply_title()
+        self._apply_icon()
+        button.setEnabled_(bool(self._host.isEnabled()))
+        visible = bool(self._host.isVisible() and self._host.isVisibleTo(win))
+        button.setHidden_(not visible)
+        view.addSubview_(button)
+        self._install_filter()
+        self._sync_focus()
+
+    def _sync_focus(self) -> None:
+        if not self.live or self._syncing_focus:
+            return
+        self._syncing_focus = True
+        try:
+            _sync_appkit_first_responder(self._button, bool(self._host.hasFocus()))
+        finally:
+            self._syncing_focus = False
+
+    def _install_filter(self) -> None:
+        if self._filter is not None:
+            return
+
+        owner = self
+
+        class _HostFilter(QObject):
+            def eventFilter(self, watched, event):
+                if not owner.live:
+                    return False
+                t = event.type()
+                if t == QEvent.Type.Paint:
+                    return True
+                if t in (
+                    QEvent.Type.Move,
+                    QEvent.Type.Resize,
+                    QEvent.Type.Show,
+                    QEvent.Type.Hide,
+                    QEvent.Type.LayoutRequest,
+                    QEvent.Type.EnabledChange,
+                ):
+                    owner.sync()
+                elif t in (QEvent.Type.FocusIn, QEvent.Type.FocusOut):
+                    owner._sync_focus()
+                return False
+
+        self._filter = _HostFilter(self._host)
+        self._host.installEventFilter(self._filter)
+
+    def _frame_rect(self, view=None):
+        from AppKit import NSMakeRect
+
+        win = self._host.window()
+        w = max(1, int(self._host.width()))
+        h = max(1, int(self._host.height()))
+        if win is None:
+            return NSMakeRect(0, 0, w, h)
+        if view is None:
+            from .glass import _get_nsview
+
+            view = _get_nsview(win)
+        top_left = self._host.mapTo(win, QPoint(0, 0))
+        x = float(top_left.x())
+        if view is not None and getattr(view, "isFlipped", lambda: True)():
+            y = float(top_left.y())
+        elif view is not None:
+            y = float(view.bounds().size.height - (top_left.y() + h))
+        else:
+            y = float(top_left.y())
+        return NSMakeRect(x, y, float(w), float(h))
+
+    def _apply_title(self) -> None:
+        title = self._host.text() or ""
+        self._button.setTitle_(title)
+        tip = self._host.toolTip() or title
+        self._button.setToolTip_(tip)
+        try:
+            self._button.setAccessibilityLabel_(tip)
+        except Exception:
+            pass
+
+    def _apply_icon(self) -> None:
+        """Keep the Qt button's icon on the AppKit glass control."""
+        icon = self._host.icon()
+        if icon is None or icon.isNull():
+            try:
+                self._button.setImage_(None)
+            except Exception:
+                pass
+            return
+        try:
+            from AppKit import NSImage, NSImageLeft
+            from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+
+            size = self._host.iconSize()
+            pix = icon.pixmap(size if size.isValid() else self._host.iconSize())
+            if pix.isNull():
+                return
+            data = QByteArray()
+            buf = QBuffer(data)
+            buf.open(QIODevice.OpenModeFlag.WriteOnly)
+            pix.save(buf, "PNG")
+            image = NSImage.alloc().initWithData_(data)
+            if image is not None:
+                self._button.setImage_(image)
+                self._button.setImagePosition_(NSImageLeft)
+        except Exception:
+            logger.debug("could not copy the Qt icon onto the glass button", exc_info=True)
+
+    def _emit_click(self) -> None:
+        if self._host.isEnabled():
+            self._host.click()
+
+
+def adopt_glass_push_button(button: QPushButton, *, prominent: bool = False) -> None:
+    """Hand a primary Qt button to AppKit glass on macOS 26+ when that is available."""
+    if button is None:
+        return
+    if not liquid_glass_controls_available():
+        sync_glass_push_button(button)
+        return
+    helper = getattr(button, "_native_glass", None)
+    if helper is None:
+        helper = NativeGlassPushButton(button, prominent=prominent)
+        button._native_glass = helper
+    helper.attach()
+
+
+def sync_glass_push_button(button: QPushButton) -> None:
+    helper = getattr(button, "_native_glass", None) if button is not None else None
+    if helper is not None:
+        helper.sync()
+

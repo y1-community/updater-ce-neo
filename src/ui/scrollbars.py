@@ -192,50 +192,13 @@ def make_transparent(area: QAbstractScrollArea) -> None:
         viewport.setAttribute(Qt.WA_TranslucentBackground, False)
         viewport.setAttribute(Qt.WA_NoSystemBackground, False)
     try:
-        from .surfaces import glass_surfaces_enabled, show_glass_backdrop
-
-        if glass_surfaces_enabled():
-            show_glass_backdrop(area)
-            if viewport is not None:
-                show_glass_backdrop(viewport)
-            area.setAutoFillBackground(False)
-            if viewport is not None:
-                viewport.setAutoFillBackground(False)
-        else:
-            clear = QColor(0, 0, 0, 0)
-            for widget in (area, viewport):
-                if widget is None:
-                    continue
-                palette = widget.palette()
-                for group in (
-                    QPalette.ColorGroup.Active,
-                    QPalette.ColorGroup.Inactive,
-                    QPalette.ColorGroup.Disabled,
-                ):
-                    palette.setColor(group, QPalette.ColorRole.Base, clear)
-                    palette.setColor(group, QPalette.ColorRole.Window, clear)
-                widget.setPalette(palette)
-            if viewport is not None:
-                viewport.setAutoFillBackground(False)
-            area.setAutoFillBackground(False)
-            _keep_scrollbars_opaque(area)
-    except Exception:
-        pass
-    _keep_viewport_unfilled(area)
-    inner = area.widget() if hasattr(area, "widget") else None
-    if isinstance(inner, QWidget):
-        inner.setAutoFillBackground(False)
-        inner.setAttribute(Qt.WA_TranslucentBackground, False)
-        from .surfaces import glass_surfaces_enabled
-
-        if not glass_surfaces_enabled():
-            # QScrollArea hands its content widget a Base-role background, and the
-            # app's Base is pure white (light) or near-black (dark) while the page
-            # surface is the window colour. Left alone, that painted a rectangle
-            # behind every page's cards — the white/black block on Select
-            # Software and Settings. Clear it the same way as the viewport.
-            clear = QColor(0, 0, 0, 0)
-            palette = inner.palette()
+        # Content lists sit on a solid card. A transparent viewport here used
+        # to show the window glass; that material now lives on the sidebar.
+        clear = QColor(0, 0, 0, 0)
+        for widget in (area, viewport):
+            if widget is None:
+                continue
+            palette = widget.palette()
             for group in (
                 QPalette.ColorGroup.Active,
                 QPalette.ColorGroup.Inactive,
@@ -243,8 +206,34 @@ def make_transparent(area: QAbstractScrollArea) -> None:
             ):
                 palette.setColor(group, QPalette.ColorRole.Base, clear)
                 palette.setColor(group, QPalette.ColorRole.Window, clear)
-            inner.setPalette(palette)
-            inner.setAutoFillBackground(False)
+            widget.setPalette(palette)
+        if viewport is not None:
+            viewport.setAutoFillBackground(False)
+        area.setAutoFillBackground(False)
+        _keep_scrollbars_opaque(area)
+    except Exception:
+        pass
+    _keep_viewport_unfilled(area)
+    inner = area.widget() if hasattr(area, "widget") else None
+    if isinstance(inner, QWidget):
+        inner.setAutoFillBackground(False)
+        inner.setAttribute(Qt.WA_TranslucentBackground, False)
+        # QScrollArea hands its content widget a Base-role background, and the
+        # app's Base is pure white (light) or near-black (dark) while the page
+        # surface is the window colour. Left alone, that painted a rectangle
+        # behind every page's cards — the white/black block on Select
+        # Software and Settings. Clear it the same way as the viewport.
+        clear = QColor(0, 0, 0, 0)
+        palette = inner.palette()
+        for group in (
+            QPalette.ColorGroup.Active,
+            QPalette.ColorGroup.Inactive,
+            QPalette.ColorGroup.Disabled,
+        ):
+            palette.setColor(group, QPalette.ColorRole.Base, clear)
+            palette.setColor(group, QPalette.ColorRole.Window, clear)
+        inner.setPalette(palette)
+        inner.setAutoFillBackground(False)
 
 
 def _windows_hides_scrollbars() -> bool:

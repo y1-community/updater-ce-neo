@@ -1155,8 +1155,9 @@ def test_donation_bar_corner_links():
     bar.deleteLater()
     app.processEvents()
 
-    # In the window the link lives in the bar, not in the sidebar, so it goes
-    # when the bar goes.
+    # In the window Credits / Thanks sits at the bottom of the sidebar column
+    # on its continuous glass surface, while DonationStatusBar aligns strictly
+    # to the main content pane with its internal credits link hidden.
     _reset_app_settings()
     w = MainWindow()
     w.resize(1000, 700)
@@ -1164,9 +1165,11 @@ def test_donation_bar_corner_links():
     app.processEvents()
     sb = w.statusBar()
     try:
-        assert w._credits_btn is sb._credits_link
-        assert tr("nav_credits") not in [b.text() for b in w._nav_panel.findChildren(QPushButton)]
-        assert sb._credits_link.isVisible()
+        assert w._nav_panel.isAncestorOf(w._credits_btn)
+        assert w._content_col.isAncestorOf(sb)
+        assert w._credits_btn.text() == tr("nav_credits")
+        assert w._credits_btn.isVisible()
+        assert not sb._credits_link.isVisible()
 
         # The switch reads "Show App Supporter Credits and Donations", so the
         # *off* state is the one that hides the credits link and the bar.
@@ -1178,10 +1181,11 @@ def test_donation_bar_corner_links():
 
         w._settings_page._cb_hide_donations.setChecked(True)
         # A status message takes the bar over while it shows — the donation
-        # display (and with it the credits link) comes back once it clears.
+        # display comes back once it clears, and Credits / Thanks stays visible.
         sb.clearMessage()
         app.processEvents()
-        assert sb._credits_link.isVisible()
+        assert w._credits_btn.isVisible()
+        assert not sb._credits_link.isVisible()
 
         # The generic installer has no credits page, yet its bar still keeps
         # the goal display centred.
@@ -1191,6 +1195,7 @@ def test_donation_bar_corner_links():
         sb.clearMessage()  # brand changes post a status message too
         app.processEvents()
         assert sb.isVisible() and not sb._support_btn.isVisible()
+        assert not w._credits_btn.isVisible()
         assert not sb._credits_link.isVisible()
         box = sb._donation_container
         assert box.isVisible()
@@ -1768,15 +1773,23 @@ def test_titlebar_spacing():
     w.show()
     app.processEvents()  # layouts only have real geometry once shown
     try:
-        first_widget = getattr(w, "_brand_container", w._nav_buttons["nav_select_package"][0])
+        first_widget = (
+            w._nav_buttons["nav_select_package"][0]
+            if sys.platform == "darwin"
+            else getattr(w, "_brand_container", w._nav_buttons["nav_select_package"][0])
+        )
         nav_top = first_widget.mapTo(w, QPoint(0, 0)).y()
         title_top = w._select_page._title.mapTo(w, QPoint(0, 0)).y()
 
-        assert nav_top in (dark.content_top_margin(), 5, 6, 7, 8), (nav_top, dark.content_top_margin())
-        # Only the window chrome may sit above the first sidebar entry.
-        assert nav_top <= 32, f"sidebar starts {nav_top}px down: wasted space under the title bar"
-        # The sidebar must not start below the page content.
-        assert nav_top - title_top <= 20, (nav_top, title_top)
+        if sys.platform == "darwin":
+            # macOS Settings/Finder style: traffic lights occupy the top 44px band.
+            assert nav_top in (44, 48, 50, 52), nav_top
+        else:
+            assert nav_top in (dark.content_top_margin(), 5, 6, 7, 8), (nav_top, dark.content_top_margin())
+            # Only the window chrome may sit above the first sidebar entry.
+            assert nav_top <= 32, f"sidebar starts {nav_top}px down: wasted space under the title bar"
+            # The sidebar must not start below the page content.
+            assert nav_top - title_top <= 20, (nav_top, title_top)
         # Page content itself hugs the top of the page area.
         assert title_top <= 16, title_top
 
@@ -6747,9 +6760,10 @@ def test_window_minimum_size_and_titlebar_stability():
     w.show()
     app.processEvents()
 
-    # 1. The catalogue pins the window to the size it fitted: there is no
-    #    minimum to drag under and no maximum to drag up to.
-    assert w.minimumSize() == w.maximumSize() == w.size()
+    # 1. The catalogue keeps a floor, and stays resizable so a tiling window
+    #    manager does not float it as a fixed-size window.
+    assert w.minimumWidth() < w.maximumWidth()
+    assert w.minimumHeight() < w.maximumHeight()
     assert w.minimumSize().width() >= MINIMUM_WINDOW_WIDTH
     assert w.minimumSize().height() >= MINIMUM_WINDOW_HEIGHT
 
@@ -6761,7 +6775,7 @@ def test_window_minimum_size_and_titlebar_stability():
     assert MINIMUM_WINDOW_HEIGHT <= w.size().height() <= MAXIMUM_AUTO_FIT_HEIGHT
 
     # 3. Each page owns the size it needs: the form hands the border back, and
-    #    the catalogue pins its own fit when it comes around again.
+    #    the catalogue fits itself again when it comes around.
     w._nav_to_page(4)  # Settings
     app.processEvents()
     assert w.size().width() == started_w

@@ -133,15 +133,16 @@ def test_a_runtime_line_widens_the_window_instead_of_being_clipped(window):
 def test_switching_to_settings_widens_a_narrow_window(window):
     app = _app()
     page = window._settings_page
-    chrome = _chrome_width(window)
-    required = page.content_width_hint() + chrome
     available = window.screen().availableGeometry().width() if window.screen() else 1920
 
-    # Narrow the window as far as it will go, then open Settings.
+    # Narrow the window as far as it will go (collapsing to the compact rail),
+    # then open Settings and verify it widens to fit the column with its active chrome.
     window.resize(window.minimumWidth(), window.height())
     _settle(app)
     _show_settings(window, app)
 
+    chrome = _chrome_width(window)
+    required = page.content_width_hint() + chrome
     assert window.width() >= min(required, available)
     if window.width() >= required:
         assert page._settings_scroll.horizontalScrollBar().maximum() == 0

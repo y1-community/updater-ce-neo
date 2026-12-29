@@ -2,21 +2,24 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QPixmap
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
-from .. import fx
+from .. import config, fx
 from ..browser import open_browser
 from ..config import DONATION_CRYPTO, DONATION_LINKS
 from ..i18n import tr
-from .dark import page_margins, theme_foreground
+from .dark import T, page_margins, theme_foreground
+from .icons import app_icon_pixmap
 from .support_appeal import bundled_portrait_path, circle_pixmap, support_appeal_html
 from .surfaces import show_glass_backdrop
 from .widgets import Card, FlowLayout
@@ -37,6 +40,11 @@ class _WrappedCopy(QLabel):
     def __init__(self, text: str = "", parent=None):
         super().__init__(text, parent)
         self.setWordWrap(True)
+        self.setMinimumWidth(0)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt naming)
+        hint = super().minimumSizeHint()
+        return QSize(min(hint.width(), 160), hint.height())
 
     def needed_height(self) -> int:
         if self.width() <= 0:
@@ -105,20 +113,54 @@ class SupportPage(QWidget):
         self._card = Card()
 
         card_layout = QVBoxLayout()
-        card_layout.setContentsMargins(14, 12, 14, 12)
-        card_layout.setSpacing(10)
+        card_layout.setContentsMargins(14, 10, 14, 10)
+        card_layout.setSpacing(8)
+
+        # Compact About header (app icon + name + version + credit) so the
+        # macOS About menu item lands on a complete About + Support view.
+        about_row = QHBoxLayout()
+        about_row.setContentsMargins(0, 0, 0, 2)
+        about_row.setSpacing(8)
+
+        self._app_icon_lbl = QLabel()
+        self._app_icon_lbl.setFixedSize(28, 28)
+        self._app_icon_lbl.setAutoFillBackground(False)
+        self._app_icon_lbl.setStyleSheet("background: transparent; border: none;")
+        app_pix = app_icon_pixmap(28)
+        if not app_pix.isNull():
+            self._app_icon_lbl.setPixmap(app_pix)
+        else:
+            self._app_icon_lbl.setVisible(False)
+        about_row.addWidget(self._app_icon_lbl, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        version = str(getattr(config, "APP_VERSION", "") or "").strip()
+        app_name = str(config.get_app_name() or "Innioasis Updater").strip()
+        ver_label = tr("about_app_version_fmt").format(version=version) if version else ""
+        self._app_title_lbl = QLabel(f"{app_name} · {ver_label}" if ver_label else app_name)
+        self._app_title_lbl.setMinimumWidth(0)
+        about_row.addWidget(self._app_title_lbl, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        self._app_by_lbl = QLabel(tr("brand_byline") if tr("brand_byline") != "brand_byline" else "by Ryan Specter")
+        self._app_by_lbl.setMinimumWidth(0)
+        about_row.addWidget(self._app_by_lbl, 0, Qt.AlignmentFlag.AlignVCenter)
+        about_row.addStretch(1)
+        card_layout.addLayout(about_row)
+
+        self._about_divider = QWidget()
+        self._about_divider.setFixedHeight(1)
+        card_layout.addWidget(self._about_divider)
 
         # Developer Portrait & Identity Header
         header_row = QHBoxLayout()
-        header_row.setSpacing(14)
+        header_row.setSpacing(12)
 
         portrait_lbl = QLabel()
-        portrait_lbl.setFixedSize(48, 48)
+        portrait_lbl.setFixedSize(40, 40)
         portrait_lbl.setAutoFillBackground(False)
         portrait_lbl.setStyleSheet("background: transparent; border: none;")
         shipped = bundled_portrait_path()
         if shipped.exists():
-            pix = circle_pixmap(QPixmap(str(shipped)), 48)
+            pix = circle_pixmap(QPixmap(str(shipped)), 40)
             portrait_lbl.setPixmap(pix)
         header_row.addWidget(portrait_lbl, 0, Qt.AlignmentFlag.AlignTop)
 
@@ -126,15 +168,13 @@ class SupportPage(QWidget):
         info_col.setSpacing(2)
 
         self._author_lbl = QLabel(tr("donate_support_author"))
-        self._author_lbl.setStyleSheet(
-            "font-size: 14px; font-weight: bold; color: palette(window-text); background: transparent; border: none;"
-        )
+        self._author_lbl.setWordWrap(True)
+        self._author_lbl.setMinimumWidth(0)
         info_col.addWidget(self._author_lbl)
 
         self._role_lbl = QLabel(tr("donate_support_role"))
-        self._role_lbl.setStyleSheet(
-            "font-size: 11px; color: palette(placeholder-text); background: transparent; border: none;"
-        )
+        self._role_lbl.setWordWrap(True)
+        self._role_lbl.setMinimumWidth(0)
         info_col.addWidget(self._role_lbl)
         header_row.addLayout(info_col, 1)
 
@@ -144,9 +184,6 @@ class SupportPage(QWidget):
         self._appeal_body = _WrappedCopy()
         self._appeal_body.height_changed.connect(self._queue_content_check)
         self._appeal_body.setTextFormat(Qt.TextFormat.RichText)
-        self._appeal_body.setStyleSheet(
-            "font-size: 12px; line-height: 1.4; color: palette(window-text); background: transparent; border: none;"
-        )
         self._appeal_body.setText(support_appeal_html("donate_support_appeal_lead"))
         card_layout.addWidget(self._appeal_body)
 
@@ -159,64 +196,63 @@ class SupportPage(QWidget):
         card_layout.addLayout(self._method_row)
 
         # Small Discrete Text Buttons towards bottom for Honeygain & Crypto
-        bottom_links_row = QHBoxLayout()
+        bottom_links_row = FlowLayout(spacing=14)
         bottom_links_row.setContentsMargins(2, 4, 2, 0)
-        bottom_links_row.setSpacing(14)
 
         self._honeygain_link = QPushButton(tr("donate_honeygain"))
         self._honeygain_link.setFlat(True)
         self._honeygain_link.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._honeygain_link.setStyleSheet(
-            "QPushButton { font-size: 11px; color: palette(placeholder-text); background: transparent; border: none; text-decoration: underline; text-align: left; }"
-            "QPushButton:hover { color: palette(window-text); }"
-        )
         self._honeygain_link.clicked.connect(
             lambda _=False, u=DONATION_LINKS.get("honeygain", ""): open_browser(u)
         )
-        bottom_links_row.addWidget(self._honeygain_link, 0, Qt.AlignmentFlag.AlignLeft)
-
-        bottom_links_row.addStretch(1)
+        bottom_links_row.addWidget(self._honeygain_link)
 
         self._crypto_toggle_link = QPushButton(tr("donate_crypto_toggle"))
         self._crypto_toggle_link.setFlat(True)
         self._crypto_toggle_link.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._crypto_toggle_link.setStyleSheet(
-            "QPushButton { font-size: 11px; color: palette(placeholder-text); background: transparent; border: none; text-decoration: underline; text-align: right; }"
-            "QPushButton:hover { color: palette(window-text); }"
-        )
         self._crypto_toggle_link.clicked.connect(self._toggle_crypto_drawer)
-        bottom_links_row.addWidget(self._crypto_toggle_link, 0, Qt.AlignmentFlag.AlignRight)
+        bottom_links_row.addWidget(self._crypto_toggle_link)
 
         card_layout.addLayout(bottom_links_row)
+        self._apply_text_styles()
 
         # Collapsible Crypto Drawer
         self._crypto_drawer = QWidget()
         self._crypto_drawer.setAutoFillBackground(False)
         self._crypto_drawer.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
         drawer_layout = QVBoxLayout(self._crypto_drawer)
-        drawer_layout.setContentsMargins(2, 6, 2, 2)
-        drawer_layout.setSpacing(4)
+        drawer_layout.setContentsMargins(2, 4, 2, 0)
+        drawer_layout.setSpacing(3)
 
         for label, addr in DONATION_CRYPTO.items():
             c_row = QHBoxLayout()
             c_row.setSpacing(6)
 
             tag = QLabel(f"<b>{label.split(' ')[0]}:</b>")
-            tag.setMinimumWidth(55)
+            tag.setMinimumWidth(0)
             tag.setStyleSheet("font-size: 11px; color: palette(window-text); background: transparent; border: none;")
             c_row.addWidget(tag)
 
-            addr_box = QLabel(addr)
-            addr_box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            addr_box = QLineEdit(addr)
+            addr_box.setReadOnly(True)
+            addr_box.setFrame(False)
+            addr_box.setMinimumWidth(0)
+            addr_box.setSizePolicy(
+                QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+            )
+            addr_box.setCursorPosition(0)
+            addr_box.setToolTip(addr)
             addr_box.setStyleSheet(
-                "font-family: monospace; font-size: 10px; background: rgba(120, 120, 120, 0.15); "
-                "padding: 2px 4px; border-radius: 3px; color: palette(window-text);"
+                'font-family: Menlo, Monaco, Consolas, "Cascadia Code", "Courier New"; '
+                "font-size: 11px; background: rgba(120, 120, 120, 0.15); "
+                "padding: 3px 6px; border-radius: 4px; border: none; color: palette(window-text);"
             )
             c_row.addWidget(addr_box, 1)
 
             copy_btn = QPushButton(tr("support_copy_address"))
             copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            copy_btn.setStyleSheet("font-size: 10px; padding: 2px 6px;")
+            copy_btn.setMinimumHeight(24)
+            copy_btn.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
             copy_btn.clicked.connect(lambda _=False, a=addr, b=copy_btn: self._copy_crypto(a, b))
             c_row.addWidget(copy_btn)
 
@@ -241,7 +277,7 @@ class SupportPage(QWidget):
             self.layout().activate()
         if hasattr(self, "_card") and self._card.layout() is not None:
             self._card.layout().activate()
-        top, right, bottom, left = page_margins()
+        left, top, right, bottom = page_margins()
         page_w = int(width) if width and int(width) > 0 else int(self.width())
         card_w = max(1, page_w - left - right)
         if not hasattr(self, "_card"):
@@ -286,7 +322,7 @@ class SupportPage(QWidget):
             return
         card_w = int(card.width())
         if card_w <= 1:
-            top, right, bottom, left = page_margins()
+            left, top, right, bottom = page_margins()
             card_w = max(1, int(self.width()) - left - right)
         needed = self.card_height_for_width(card_w)
         if needed == self._applied_card_height:
@@ -387,6 +423,14 @@ class SupportPage(QWidget):
         QTimer.singleShot(1500, lambda: (button.setText(orig_text), button.setEnabled(True)))
 
     def retranslate(self) -> None:
+        if hasattr(self, "_app_title_lbl"):
+            version = str(getattr(config, "APP_VERSION", "") or "").strip()
+            app_name = str(config.get_app_name() or "Innioasis Updater").strip()
+            ver_label = tr("about_app_version_fmt").format(version=version) if version else ""
+            self._app_title_lbl.setText(f"{app_name} · {ver_label}" if ver_label else app_name)
+        if hasattr(self, "_app_by_lbl"):
+            byline = tr("brand_byline")
+            self._app_by_lbl.setText(byline if byline != "brand_byline" else "by Ryan Specter")
         self._author_lbl.setText(tr("donate_support_author"))
         self._role_lbl.setText(tr("donate_support_role"))
         self._appeal_body.setText(support_appeal_html("donate_support_appeal_lead"))
@@ -405,5 +449,43 @@ class SupportPage(QWidget):
             for btn, key in getattr(self, "_method_buttons", []):
                 btn.setText(tr(key))
 
+    def _apply_text_styles(self) -> None:
+        t = T()
+        if hasattr(self, "_app_title_lbl"):
+            self._app_title_lbl.setStyleSheet(
+                f"font-size: 13px; font-weight: 700; color: {t.fg}; background: transparent; border: none;"
+            )
+        if hasattr(self, "_app_by_lbl"):
+            self._app_by_lbl.setStyleSheet(
+                f"font-size: 11px; color: {t.fg_muted}; background: transparent; border: none;"
+            )
+        if hasattr(self, "_about_divider"):
+            from PySide6.QtGui import QColor
+
+            line = QColor(t.border)
+            line.setAlpha(90)
+            self._about_divider.setStyleSheet(
+                f"background: rgba({line.red()}, {line.green()}, {line.blue()}, {line.alpha()}); border: none;"
+            )
+        self._author_lbl.setStyleSheet(
+            f"font-size: 14px; font-weight: bold; color: {t.fg}; background: transparent; border: none;"
+        )
+        self._role_lbl.setStyleSheet(
+            f"font-size: 12px; color: {t.fg_muted}; background: transparent; border: none;"
+        )
+        self._appeal_body.setStyleSheet(
+            f"font-size: 12px; line-height: 1.4; color: {t.fg}; background: transparent; border: none;"
+        )
+        link_style = (
+            f"QPushButton {{ font-size: 12px; color: {t.fg_muted}; background: transparent;"
+            " border: 1px solid transparent; border-radius: 4px; padding: 2px 4px;"
+            " text-decoration: underline; text-align: left; }"
+            f"QPushButton:hover {{ color: {t.fg}; }}"
+            f"QPushButton:focus {{ color: {t.fg}; border: 1px solid {t.border_focus}; }}"
+        )
+        self._honeygain_link.setStyleSheet(link_style)
+        self._crypto_toggle_link.setStyleSheet(link_style)
+
     def refresh_theme(self) -> None:
+        self._apply_text_styles()
         self.update()

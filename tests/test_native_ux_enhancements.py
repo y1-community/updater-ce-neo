@@ -400,14 +400,19 @@ def test_compact_window_mode_and_sidebar_hiding():
     app.processEvents()
 
     # Initial state. The window opens at the catalogue size, clamped to the
-    # screen it is on, and Diagnostics stays hidden until D is pressed.
+    # screen it is on (then auto-fits to the catalogue content within its ceiling),
+    # and Diagnostics stays hidden until D is pressed.
     expected_w, expected_h = default_window_size(w.screen())
     assert w.size().width() == expected_w
-    assert w.size().height() <= expected_h
+    assert w.minimumHeight() <= w.size().height() <= max(expected_h, w._auto_fit_height_ceiling())
     assert w._settings_btn.isVisible()
     assert w._log_btn.isVisible() is False
+    assert w._check_updates_btn.isVisible() is False
     assert w._diagnostics_page is None
     w._unlock_diagnostics()
+    from src.updates import UpdateInfo
+    w._pending_app_update = UpdateInfo(tag="v9.9.9", name="9.9.9")
+    w._sync_update_button()
     app.processEvents()
     assert w._log_btn.isVisible()
     assert w._check_updates_btn.isVisible()
@@ -418,17 +423,22 @@ def test_compact_window_mode_and_sidebar_hiding():
     assert not w._settings_btn.styleSheet()
 
     # Simulate transition to active install
+    w._nav_to_page(_PAGE_FLASH)
     w._set_state(FlashState.S2_WAIT_CONNECTION)
+    if w._size_anim is not None:
+        w._size_anim.setCurrentTime(200)
+    app.processEvents()
     assert w._install_run_active() is True
     assert w._settings_btn.isVisible() is False
     assert w._support_btn.isVisible() is False
-    assert w._sp_flash_tool_btn.isVisible() is False
+    if hasattr(w, "_sp_flash_tool_btn"):
+        assert w._sp_flash_tool_btn.isVisible() is False
     assert w._install_output_btn.isVisible() is True
     assert w._install_output_btn.isEnabled() is True
     assert w._log_btn.isVisible() is True
     assert w._log_btn.isEnabled() is True
     assert w._check_updates_btn.isVisible() is False
-    assert w._lang_combo.isVisible() is False
+    assert w._lang_combo.isVisible() is True
     assert w._nav_buttons["nav_select_package"][0].isVisible() is True
     assert w._nav_buttons["nav_select_package"][0].isChecked() is True
     # Only the height hugs the progress card. The install window keeps the
@@ -467,33 +477,43 @@ def test_compact_window_mode_and_sidebar_hiding():
     assert w._log_btn.isVisible() is True
     assert w._check_updates_btn.isVisible() is True
     assert w._lang_combo.isVisible() is True
-    # The catalogue pins the window again to the size the page fitted.
+    # The catalogue keeps a floor and a ceiling a tile can still resize inside.
     if getattr(w, "_size_anim", None) is not None:
         w._size_anim.setCurrentTime(200)
     app.processEvents()
-    assert w.minimumSize() == w.maximumSize() == w.size()
+    assert w.minimumWidth() < w.maximumWidth()
+    assert w.minimumHeight() <= w.height() <= w.maximumHeight()
+    w._force_quit = True
+    w.close()
+    app.processEvents()
 
 
 def test_window_maximization_enabled():
-    """Verify window maximization is suppressed everywhere: the app is laid out for a
-    compact window, and throwing it full-screen would waste the sidebar, dropdown,
-    button and icon copy that is sized for that compact footprint.
+    """Verify window maximization is enabled across platforms for tiling and full-screen use.
 
-    The maximize affordance is removed on every platform: no maximize button hint
-    in the window flags, no Aero Snap / snap layouts on Windows, and no in-app
-    maximise glyph on Linux. The close and minimize hints are still present so the
-    user can exit or minimise without losing work."""
+    Close, minimize and maximize hints must all be enabled on MainWindow, and
+    when in-app WindowControls are active (Windows / Linux inline controls),
+    the maximise button must be visible.
+    """
     app = QApplication.instance() or QApplication(sys.argv)
     w = MainWindow()
-    flags = w.windowFlags()
-    assert not bool(flags & Qt.WindowMaximizeButtonHint), (
-        "Maximize button hint must not be reported on any platform."
-    )
-    assert bool(flags & Qt.WindowMinimizeButtonHint), "Minimize button hint must be enabled"
-    assert bool(flags & Qt.WindowCloseButtonHint), "Close button hint must be enabled"
-    assert not w._window_controls or not w._window_controls.max_button.isVisible(), (
-        "The in-app maximise glyph must not be shown; maximising wastes screen real estate."
-    )
+    try:
+        w.show()
+        app.processEvents()
+        flags = w.windowFlags()
+        assert bool(flags & Qt.WindowMaximizeButtonHint), (
+            "Maximize button hint must be enabled on MainWindow."
+        )
+        assert bool(flags & Qt.WindowMinimizeButtonHint), "Minimize button hint must be enabled"
+        assert bool(flags & Qt.WindowCloseButtonHint), "Close button hint must be enabled"
+        if w._window_controls is not None:
+            assert w._window_controls.max_button.isVisible(), (
+                "The in-app maximise glyph must be visible when WindowControls are shown."
+            )
+    finally:
+        w._force_quit = True
+        w.close()
+        app.processEvents()
 
 
 def test_close_interception_during_install(monkeypatch=None):
@@ -1163,7 +1183,8 @@ def test_install_failure_stays_on_progress_and_retry_does_not_reflash():
     window._last_progress = 10
     window._set_state(FlashState.S4_FLASHING)
     app.processEvents()
-    assert not window._sp_flash_tool_btn.isVisible()
+    if hasattr(window, "_sp_flash_tool_btn"):
+        assert not window._sp_flash_tool_btn.isVisible()
     assert window._install_output_btn.isVisible()
 
     window._handle_flash_failure("S_BROM_CMD_STARTCMD_FAIL (2005)")
@@ -2925,10 +2946,11 @@ def test_install_stages_sidebar_visibility_and_compact_height():
         assert w._discord_btn.isVisible() is True
         assert w._reddit_btn.isVisible() is True
         assert w._github_btn.isVisible() is True
-        assert w._sp_flash_tool_btn.isVisible() is False
+        if hasattr(w, "_sp_flash_tool_btn"):
+            assert w._sp_flash_tool_btn.isVisible() is False
         assert w._check_updates_btn.isVisible() is False
-        assert w._lang_combo.isVisible() is False
-        assert w._lang_label.isVisible() is False
+        assert w._lang_combo.isVisible() is True
+        assert w._lang_label.isVisible() is True
 
     def assert_idle_sidebar():
         assert nav_select_btn.text() == tr("nav_select_package")

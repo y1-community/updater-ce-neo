@@ -64,7 +64,9 @@ def test_measuring_the_focused_card_does_not_shrink_its_width():
         _app_events(app)
         card = page._reminders_card
         width = card.width()
-        assert width >= 640, "the journey card starts at its column width"
+        viewport_width = page._settings_scroll.viewport().width()
+        assert width == viewport_width, (width, viewport_width)
+        assert width > card.sizeHint().width(), "the journey card starts at its column width"
 
         # Every window fit asks the page for its content height. That
         # measurement must not resize the card.

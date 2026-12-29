@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -42,7 +43,20 @@ from ..i18n import device_type_help_tip, tr, tr_brand
 from .dark import T, page_margins
 from .icons import get_symbol_icon
 from .scrollbars import configure_scroll_area
-from .widgets import Card, close_layout_gap, layout_gap_closing
+from .widgets import Card, FlowLayout, close_layout_gap, layout_gap_closing
+
+
+class _DonationsFlowLayout(FlowLayout):
+    """FlowLayout supporting ``insertWidget`` for ``donation_order.place()``."""
+
+    def insertWidget(self, index: int, widget) -> None:  # noqa: N802 (Qt naming)
+        self.addWidget(widget)
+        if not self._items:
+            return
+        item = self._items.pop()
+        clamped = max(0, min(int(index), len(self._items)))
+        self._items.insert(clamped, item)
+        self.invalidate()
 
 
 def terminal_install_desc() -> str:
@@ -212,13 +226,14 @@ class SettingsPage(QWidget):
         caption.setWordWrap(True)
         caption.setCursor(Qt.ArrowCursor)
         switch = QCheckBox()
+        switch._skip_runtime_i18n = True
         switch.setCursor(Qt.ArrowCursor)
         switch.setStyleSheet("")  # no host style override
+        switch.setAccessibleName(text)
         box.addWidget(caption, 1)
         box.addWidget(switch, 0, Qt.AlignRight | Qt.AlignVCenter)
         layout.addWidget(row)
         self._switch_rows[switch] = (row, caption)
-        switch.text = caption.text
         return switch
 
     def switch_caption(self, switch: QCheckBox) -> str:
@@ -227,6 +242,7 @@ class SettingsPage(QWidget):
         return row[1].text() if row else switch.text()
 
     def _set_switch_caption(self, switch: QCheckBox, text: str) -> None:
+        switch.setAccessibleName(text)
         row = self._switch_rows.get(switch)
         if row is not None:
             row[1].setText(text)
@@ -242,10 +258,13 @@ class SettingsPage(QWidget):
         caption wording lives: ``switch_caption()`` and the translations keep
         reading it.
         """
+        text = tr(caption_key)
         switch = QCheckBox()
+        switch._skip_runtime_i18n = True
         switch.setCursor(Qt.ArrowCursor)
         switch.setStyleSheet("")  # no host style override
-        caption = QLabel(tr(caption_key))
+        switch.setAccessibleName(text)
+        caption = QLabel(text)
         caption.setWordWrap(True)
         caption.setVisible(False)
         if tooltip:
@@ -479,9 +498,16 @@ class SettingsPage(QWidget):
         method_row.addWidget(self._method_label)
 
         self._method_combo = QComboBox()
-        self._method_combo.setMinimumWidth(240)
+        self._method_combo.setMinimumWidth(0)
+        self._method_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self._method_combo.setMinimumContentsLength(10)
+        self._method_combo.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         self._method_combo.currentIndexChanged.connect(self._on_method_changed)
-        method_row.addWidget(self._method_combo)
+        method_row.addWidget(self._method_combo, 1)
         method_row.addStretch()
         method_layout.addLayout(method_row)
 
@@ -506,18 +532,22 @@ class SettingsPage(QWidget):
 
         self._sp_auth_value = QLineEdit()
         self._sp_auth_value.setReadOnly(True)
-        self._sp_auth_value.setMinimumWidth(240)
+        self._sp_auth_value.setMinimumWidth(0)
+        self._sp_auth_value.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         self._sp_auth_value.setPlaceholderText(tr("settings_sp_auth_none"))
         auth_row.addWidget(self._sp_auth_value, 1)
 
         self._sp_auth_browse = QPushButton(tr("settings_sp_auth_browse"))
         self._sp_auth_browse.clicked.connect(self._on_sp_auth_browse)
-        auth_row.addWidget(self._sp_auth_browse)
-
         self._sp_auth_clear = QPushButton(tr("settings_sp_auth_clear"))
         self._sp_auth_clear.clicked.connect(self._on_sp_auth_clear)
-        auth_row.addWidget(self._sp_auth_clear)
+        auth_btns = FlowLayout(spacing=8)
+        auth_btns.addWidget(self._sp_auth_browse)
+        auth_btns.addWidget(self._sp_auth_clear)
         auth_layout.addLayout(auth_row)
+        auth_layout.addLayout(auth_btns)
 
         self._sp_auth_desc = QLabel(tr("settings_sp_auth_desc"))
         self._sp_auth_desc.setWordWrap(True)
@@ -648,9 +678,7 @@ class SettingsPage(QWidget):
         # The journey's own row: Done once a player is logged, and one more
         # round. The way out is the quiet word beside Save in the form above.
         self._onboarding_actions = QWidget()
-        onb_buttons = QHBoxLayout(self._onboarding_actions)
-        onb_buttons.setContentsMargins(0, 0, 0, 0)
-        onb_buttons.setSpacing(8)
+        onb_buttons = FlowLayout(self._onboarding_actions, margin=0, spacing=8)
         self._onboarding_done = QPushButton(tr("onboarding_done"))
         self._onboarding_done.setCursor(Qt.PointingHandCursor)
         self._onboarding_done.clicked.connect(self._finish_onboarding)
@@ -659,7 +687,6 @@ class SettingsPage(QWidget):
         self._onboarding_more.setCursor(Qt.PointingHandCursor)
         self._onboarding_more.clicked.connect(self._add_another_player)
         onb_buttons.addWidget(self._onboarding_more)
-        onb_buttons.addStretch(1)
         self._onboarding_actions.setVisible(False)
         rem_layout.addWidget(self._onboarding_actions)
 
@@ -758,9 +785,8 @@ class SettingsPage(QWidget):
         self._lbl_skip_tip = self._lbl_hide_tip
 
         self._donations_actions = QWidget()
-        actions = QHBoxLayout(self._donations_actions)
-        actions.setContentsMargins(0, 0, 0, 0)
-        actions.setSpacing(12)
+        actions = _DonationsFlowLayout(self._donations_actions, margin=0, spacing=10)
+        actions.setContentsMargins(0, 2, 0, 4)
         self._settings_coffee_btn = QPushButton(tr("donate_coffee_btn"))
         self._settings_coffee_btn.setCursor(Qt.ArrowCursor)
         self._settings_coffee_btn.setStyleSheet("")
@@ -796,12 +822,11 @@ class SettingsPage(QWidget):
         self._dismiss_donations_link.linkActivated.connect(
             lambda _href: self._on_dismiss_donations_section()
         )
-        actions.addWidget(self._settings_coffee_btn, 0, Qt.AlignVCenter)
-        actions.addWidget(self._settings_bmc_btn, 0, Qt.AlignVCenter)
-        actions.addWidget(self._settings_discord_btn, 0, Qt.AlignVCenter)
-        actions.addWidget(self._settings_reddit_btn, 0, Qt.AlignVCenter)
-        actions.addStretch(1)
-        don_layout.addWidget(self._donations_actions, alignment=Qt.AlignLeft)
+        actions.addWidget(self._settings_coffee_btn)
+        actions.addWidget(self._settings_bmc_btn)
+        actions.addWidget(self._settings_discord_btn)
+        actions.addWidget(self._settings_reddit_btn)
+        don_layout.addWidget(self._donations_actions)
         self._donations_actions_layout = actions
         self._layout_donation_buttons()
         self._sync_donation_methods()
@@ -971,10 +996,7 @@ class SettingsPage(QWidget):
         # Beta, one word, on the title line: the feature is a preview and the
         # pill says so without spending a sentence on it.
         self._themes_beta_pill = QLabel(tr("settings_themes_beta_pill"))
-        self._themes_beta_pill.setStyleSheet(
-            "QLabel { color: palette(placeholder-text); border: 1px solid palette(mid);"
-            " border-radius: 9px; padding: 1px 8px; font-size: 10px; font-weight: 600; }"
-        )
+        self._apply_beta_pill_style()
         self._themes_beta_pill.setAccessibleName(tr("settings_themes_beta_pill"))
         self._install_themes_card.put_widget_on_title_row(self._themes_beta_pill)
         # Corner switch: the in-beta auto-install toggle, off by default.
@@ -995,8 +1017,7 @@ class SettingsPage(QWidget):
         self._install_themes_desc.setProperty("cssClass", "dimmed")
         themes_layout.addWidget(self._install_themes_desc)
 
-        themes_btn_row = QHBoxLayout()
-        themes_btn_row.setSpacing(10)
+        themes_btn_row = FlowLayout(spacing=10)
         self._install_themes_btn = QPushButton(tr("settings_install_rockbox_themes_btn"))
         self._install_themes_btn.setIcon(get_symbol_icon("folder", 14, color=T().fg))
         self._install_themes_btn.clicked.connect(self._on_install_rockbox_themes_clicked)
@@ -1006,7 +1027,6 @@ class SettingsPage(QWidget):
         self._refresh_themes_btn.setIcon(get_symbol_icon("refresh", 14, color=T().fg))
         self._refresh_themes_btn.clicked.connect(self.refresh_themes_requested.emit)
         themes_btn_row.addWidget(self._refresh_themes_btn)
-        themes_btn_row.addStretch(1)
         themes_layout.addLayout(themes_btn_row)
 
         self._themes_progress_bar = QProgressBar()
@@ -1022,14 +1042,15 @@ class SettingsPage(QWidget):
         self._install_themes_status_lbl.setVisible(False)
         themes_layout.addWidget(self._install_themes_status_lbl)
 
-        themes_links_row = QHBoxLayout()
+        themes_links_row = FlowLayout(spacing=14)
         themes_links_row.setContentsMargins(0, 2, 0, 0)
-        themes_links_row.setSpacing(14)
         self._get_240p_themes_link = QLabel(self._themes_card_link_html("240p"))
         self._get_240p_themes_link.setTextFormat(Qt.TextFormat.RichText)
         self._get_240p_themes_link.setTextInteractionFlags(
             Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
         )
+        self._get_240p_themes_link.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self._get_240p_themes_link.setOpenExternalLinks(False)
         self._get_240p_themes_link.setCursor(Qt.PointingHandCursor)
         self._get_240p_themes_link.linkActivated.connect(
@@ -1041,14 +1062,15 @@ class SettingsPage(QWidget):
         self._save_360p_themes_link.setTextFormat(Qt.TextFormat.RichText)
         self._save_360p_themes_link.setTextInteractionFlags(
             Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
         )
+        self._save_360p_themes_link.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self._save_360p_themes_link.setOpenExternalLinks(False)
         self._save_360p_themes_link.setCursor(Qt.PointingHandCursor)
         self._save_360p_themes_link.linkActivated.connect(
             lambda _href: self.save_360p_themes_zip_requested.emit()
         )
         themes_links_row.addWidget(self._save_360p_themes_link)
-        themes_links_row.addStretch(1)
         themes_layout.addLayout(themes_links_row)
 
         self._install_themes_card.set_layout(themes_layout)
@@ -1095,7 +1117,7 @@ class SettingsPage(QWidget):
                 ("desktop", "settings_shortcut_desktop"),
                 ("menu", "settings_shortcut_menu"),
             ):
-                label = f"{tr(name_key)} — {tr(kind_key)}"
+                label = f"{tr(name_key)}: {tr(kind_key)}"
                 sw = self._add_switch(sc_layout, label)
                 sw.toggled.connect(
                     lambda checked, s=sid, k=kind: self._on_shortcut_toggled(s, k, checked)
@@ -1168,6 +1190,12 @@ class SettingsPage(QWidget):
         layout.addWidget(self._terminal_card)
         layout.addWidget(self._method_card)
         self._card_layout = layout
+
+        for card in self._cards_in_column():
+            lbl = card.title_label() if hasattr(card, "title_label") else None
+            if lbl is not None:
+                lbl.setWordWrap(True)
+                lbl.setMinimumWidth(0)
 
         self._sync_advanced_visibility()
         self._update_prep_card_visibility()
@@ -1282,7 +1310,7 @@ class SettingsPage(QWidget):
         self._checker_desc.setProperty("cssClass", "subtitle")
         layout.addWidget(self._checker_desc)
 
-        btn_row = QHBoxLayout()
+        btn_row = FlowLayout(spacing=8)
         self._btn_run_checker = QPushButton(tr("system_checker_run_btn"))
         self._btn_run_checker.clicked.connect(self._on_run_checker)
         btn_row.addWidget(self._btn_run_checker)
@@ -1291,7 +1319,6 @@ class SettingsPage(QWidget):
         self._btn_launch_sp.clicked.connect(self._on_launch_sp)
         self._btn_launch_sp.setVisible(False)
         btn_row.addWidget(self._btn_launch_sp)
-        btn_row.addStretch()
         layout.addLayout(btn_row)
 
         # The preparation reports here instead of in a window of its own: the
@@ -1708,7 +1735,7 @@ class SettingsPage(QWidget):
             if labels is None:
                 continue
             name_key, kind_key = labels
-            self._set_switch_caption(switch, f"{tr(name_key)} — {tr(kind_key)}")
+            self._set_switch_caption(switch, f"{tr(name_key)}: {tr(kind_key)}")
 
     def legacy_offer_available(self) -> bool:
         """Whether the pre-3.0 removal offer may be shown at all.
@@ -1855,8 +1882,10 @@ class SettingsPage(QWidget):
             caption_label = QLabel(caption)
             caption_label.setWordWrap(True)
             switch = QCheckBox()
+            switch._skip_runtime_i18n = True
             switch.setCursor(Qt.ArrowCursor)
             switch.setStyleSheet("")
+            switch.setAccessibleName(caption)
             switch.setChecked(device_tracking.is_device_reminder_enabled(key))
             switch.toggled.connect(
                 lambda checked, k=key, rec=record: self._on_model_reminder_toggled(k, rec, checked)
@@ -1867,7 +1896,6 @@ class SettingsPage(QWidget):
             self._reminder_rows.append(row)
             self._reminder_switches[key] = switch
             self._switch_rows[switch] = (row, caption_label)
-            switch.text = caption
 
     def _on_model_reminder_toggled(self, key: str, record: dict, checked: bool) -> None:
         # Unchecking a row removes that tracked firmware; a player row without
@@ -2018,7 +2046,7 @@ class SettingsPage(QWidget):
         form.addWidget(self._add_device_version_manual)
         form.addWidget(self._add_device_status)
 
-        buttons = QHBoxLayout()
+        buttons = FlowLayout(spacing=8)
         self._add_device_save = QPushButton(tr("settings_add_device_save"))
         self._add_device_save.setCursor(Qt.PointingHandCursor)
         self._add_device_save.clicked.connect(self._save_add_device)
@@ -2029,7 +2057,6 @@ class SettingsPage(QWidget):
         self._add_device_cancel.setVisible(False)
         buttons.addWidget(self._add_device_save)
         buttons.addWidget(self._add_device_cancel)
-        buttons.addStretch(1)
         # Leaving the welcome journey is a quiet word at the end of the form's
         # own row, not a second button under it: it sits to the right of Save
         # and reads as text until it is hovered.
@@ -2076,7 +2103,7 @@ class SettingsPage(QWidget):
         self._drivers_gate_body.setWordWrap(True)
         self._drivers_gate_body.setProperty("cssClass", "subtitle")
         layout.addWidget(self._drivers_gate_body)
-        buttons = QHBoxLayout()
+        buttons = FlowLayout(spacing=8)
         self._drivers_gate_get = QPushButton(tr("settings_drivers_gate_get"))
         self._drivers_gate_get.setCursor(Qt.PointingHandCursor)
         self._drivers_gate_get.clicked.connect(self._open_drivers_page)
@@ -2085,7 +2112,6 @@ class SettingsPage(QWidget):
         self._drivers_gate_done.setCursor(Qt.PointingHandCursor)
         self._drivers_gate_done.clicked.connect(self._confirm_drivers_installed)
         buttons.addWidget(self._drivers_gate_done)
-        buttons.addStretch(1)
         self._drivers_gate_cancel = QPushButton(tr("settings_drivers_gate_cancel"))
         self._drivers_gate_cancel.setFlat(True)
         self._drivers_gate_cancel.setCursor(Qt.PointingHandCursor)
@@ -2482,10 +2508,7 @@ class SettingsPage(QWidget):
         self._onboarding = True
         self._sync_onboarding_controls()
         self._reminders_card.setVisible(True)
-        # The journey is a form, not a paragraph: the card takes a real column
-        # so the dropdowns, the version hint and the buttons read as one block
-        # instead of a strip with empty space beside it.
-        self._reminders_card.setMinimumWidth(640)
+        self._reminders_card.setMinimumWidth(0)
         self.show_card_alone(self._reminders_card)
         # The form is already open: the journey is asking for an answer, so it
         # should not need a second click to show where to give one.
@@ -2534,7 +2557,7 @@ class SettingsPage(QWidget):
             if hasattr(self, "_add_device_version_manual"):
                 self._add_device_version_manual.clear()
                 self._add_device_version_manual.setVisible(False)
-            self._reminders_card.setMinimumWidth(640)
+            self._reminders_card.setMinimumWidth(0)
             self.show_card_alone(self._reminders_card)
             gate = getattr(self, "_drivers_gate", None)
             gate_open = gate is not None and gate.isVisible()
@@ -3717,10 +3740,24 @@ class SettingsPage(QWidget):
             self._legacy_uninstall_btn.setText(tr("legacy_cleanup_scan_btn"))
         self.refresh_settings()
 
+    def _apply_beta_pill_style(self) -> None:
+        if not hasattr(self, "_themes_beta_pill"):
+            return
+        t = T()
+        self._themes_beta_pill.setStyleSheet(
+            f"QLabel {{ color: {t.fg_muted}; border: 1px solid {t.border_strong};"
+            " border-radius: 6px; padding: 1px 7px; font-size: 11px; font-weight: 600; }"
+        )
+
     def refresh_theme(self):
         """Re-fetch theme-colored icons after a system appearance change."""
+        self._apply_beta_pill_style()
         if hasattr(self, "_clear_cache_btn"):
             self._clear_cache_btn.setIcon(get_symbol_icon("trash", 14, color=T().fg))
+        if hasattr(self, "_install_themes_btn"):
+            self._install_themes_btn.setIcon(get_symbol_icon("folder", 14, color=T().fg))
+        if hasattr(self, "_refresh_themes_btn"):
+            self._refresh_themes_btn.setIcon(get_symbol_icon("refresh", 14, color=T().fg))
         if hasattr(self, "_dismiss_donations_link"):
             self._dismiss_donations_link.setText(self._donations_dismiss_html())
         if hasattr(self, "_get_240p_themes_link"):

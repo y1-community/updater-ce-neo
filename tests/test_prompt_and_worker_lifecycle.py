@@ -33,13 +33,13 @@ def test_next_button_tooltips_and_power_off_prompt():
 
     # Power-off prompt wording
     page.show_power_off_prompt()
-    expected_prompt_y1 = "Please make sure your Y1 is powered-off and disconnected - then press Next."
+    expected_prompt_y1 = "Power off and disconnect your Y1."
     assert page._wait_prompt_label.text() == expected_prompt_y1
 
     # Fallback to device when no model is set
     page.set_model("")
     page.show_power_off_prompt()
-    expected_prompt_fallback = "Please make sure your device is powered-off and disconnected - then press Next."
+    expected_prompt_fallback = "Power off and disconnect your device."
     assert page._wait_prompt_label.text() == expected_prompt_fallback
 
 

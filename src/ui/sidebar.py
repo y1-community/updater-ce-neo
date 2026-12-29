@@ -70,6 +70,11 @@ SIDEBAR_PICKER_MAX_WIDTH = 240
 #: honest signal: the screen, not the copy, is what ran out.
 SIDEBAR_MIN_WIDTH = 120
 
+#: Compact icon-only rail used automatically when MainWindow is narrower than
+#: ``SIDEBAR_COMPACT_BREAKPOINT`` (quarter/half-screen tiles at 480-512 px).
+SIDEBAR_COMPACT_WIDTH = 56
+SIDEBAR_COMPACT_BREAKPOINT = 600
+
 
 def sidebar_base_width(platform_name: str | None = None) -> int:
     """The rail's width when its labels fit: Aqua rows need a little more."""
@@ -104,6 +109,7 @@ class SidebarWidth:
         self.picker_max = max(int(picker_max), self.base)
         self.minimum = max(1, min(int(minimum), self.base))
         self._width = self.base
+        self._compact = False
         self._warned: set[tuple[str, str]] = set()
 
     # ── results ──
@@ -113,9 +119,19 @@ class SidebarWidth:
         """The width the last :meth:`apply` gave the rail."""
         return self._width
 
+    @property
+    def compact(self) -> bool:
+        """True when the rail is collapsed to compact icon-only mode."""
+        return self._compact
+
     def window_floor(self, content_min: int, display_width: int, minimum: int) -> int:
         """Least window width that keeps the rail and the page column whole."""
-        floor = max(int(minimum), self._width + max(0, int(content_min)))
+        rail = (
+            SIDEBAR_COMPACT_WIDTH
+            if int(minimum) < SIDEBAR_COMPACT_BREAKPOINT
+            else self._width
+        )
+        floor = max(int(minimum), rail + max(0, int(content_min)))
         if int(display_width) > 0:
             floor = min(floor, int(display_width))
         return max(1, int(floor))
@@ -140,7 +156,7 @@ class SidebarWidth:
         picker is measured too, but against ``picker_max``: it is sized for the
         selection on screen, not for the longest name in its list.
         """
-        margins = self._margins(panel)
+        margins = max(self._margins(panel), 20)
         widest = 0
         for child in panel.findChildren(QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly):
             if picker is not None and child is picker:
@@ -164,14 +180,63 @@ class SidebarWidth:
         content_min: int = 0,
         language: str = "",
         picker_tooltip: str = "",
+        window_width: int = 0,
     ) -> bool:
         """Size ``panel`` for this language and display; True when it changed."""
         if panel is None:
             return False
-        width = max(self.minimum, min(self.needed(panel, picker), self.affordable(display_width, content_min)))
-        self._flag_overlong(panel, picker, width - self._margins(panel), language, picker_tooltip)
-        changed = width != panel.width()
-        if changed:
+        win_w = int(window_width)
+        disp_w = int(display_width)
+        needed_w = self.needed(panel, picker)
+        effective_disp = (
+            min(disp_w, win_w) if (disp_w > 0 and win_w > 0) else (win_w or disp_w)
+        )
+        compact = bool(
+            (0 < win_w < SIDEBAR_COMPACT_BREAKPOINT)
+            or (win_w <= 0 and 0 < disp_w < SIDEBAR_COMPACT_BREAKPOINT)
+            or (0 < win_w and win_w - needed_w < max(int(content_min), 360))
+        )
+        self._compact = compact
+        layout = panel.layout()
+        if layout is not None:
+            top_m = panel.property("rail_top_margin")
+            bot_m = panel.property("rail_bottom_margin")
+            top_px = int(top_m) if top_m is not None else 8
+            bot_px = int(bot_m) if bot_m is not None else 10
+            margins = (6, top_px, 6, bot_px) if compact else (10, top_px, 10, bot_px)
+            cur = layout.contentsMargins()
+            if (cur.left(), cur.top(), cur.right(), cur.bottom()) != margins:
+                layout.setContentsMargins(*margins)
+        for row in panel.findChildren(SidebarButton):
+            row.set_compact(compact)
+        if picker is not None:
+            picker.setMinimumWidth(0)
+            if compact:
+                picker.setMaximumWidth(SIDEBAR_COMPACT_WIDTH - 12)
+                view = picker.view() if hasattr(picker, "view") else None
+                if view is not None:
+                    popup_w = max(200, min(280, int(picker.sizeHint().width()) + 16))
+                    view.setMinimumWidth(popup_w)
+                if picker_tooltip:
+                    picker.setToolTip(picker_tooltip)
+            else:
+                picker.setMaximumWidth(16777215)
+                view = picker.view() if hasattr(picker, "view") else None
+                if view is not None:
+                    view.setMinimumWidth(0)
+        if compact:
+            width = SIDEBAR_COMPACT_WIDTH
+        else:
+            width = max(
+                self.minimum,
+                min(needed_w, self.affordable(effective_disp, content_min)),
+            )
+            self._flag_overlong(
+                panel, picker, width - self._margins(panel), language, picker_tooltip
+            )
+        changed = width != panel.width() or compact != getattr(panel, "_compact_applied", None)
+        panel._compact_applied = compact
+        if width != panel.width():
             panel.setFixedWidth(width)
         self._width = width
         return changed
@@ -384,6 +449,15 @@ def sidebar_hover_color(base: QColor) -> QColor:
     return QColor(0, 0, 0, 28)
 
 
+def sidebar_pressed_color(base: QColor) -> QColor:
+    """Immediate pointer-down wash so sidebar rows respond before release."""
+    if not base.isValid():
+        base = QColor("#2b303c")
+    if base.lightness() < 140:
+        return QColor(255, 255, 255, 58)
+    return QColor(0, 0, 0, 42)
+
+
 def sidebar_base_color() -> QColor:
     """Opaque sidebar surface. Matches the nav pane so idle rows blend in."""
     try:
@@ -410,6 +484,8 @@ class SidebarButton(QPushButton):
         self._preview_hover = False
         self._force_platform_row = False
         self._keyboard_focused = False
+        self._compact = False
+        self._pressed = False
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.setAttribute(Qt.WidgetAttribute.WA_MacShowFocusRect, False)
         self.setAutoDefault(False)
@@ -422,6 +498,34 @@ class SidebarButton(QPushButton):
     def dismiss_keyboard_focus(self) -> None:
         self._keyboard_focused = False
         self.update()
+
+    @property
+    def compact(self) -> bool:
+        return self._compact
+
+    def set_compact(self, compact: bool) -> None:
+        compact = bool(compact)
+        if compact == self._compact:
+            return
+        self._compact = compact
+        if compact and self.text():
+            if not self.accessibleName():
+                self.setAccessibleName(self.text())
+            self.setToolTip(self.text())
+        self.updateGeometry()
+        self.update()
+
+    def sizeHint(self):  # noqa: N802 (Qt naming)
+        base = super().sizeHint()
+        if self._compact:
+            return QSize(40, max(self.minimumHeight(), base.height()))
+        return base
+
+    def minimumSizeHint(self):  # noqa: N802 (Qt naming)
+        base = super().minimumSizeHint()
+        if self._compact:
+            return QSize(32, max(self.minimumHeight(), base.height()))
+        return base
 
     def required_width(self) -> int:
         """Width this row needs to draw its whole label.
@@ -468,6 +572,8 @@ class SidebarButton(QPushButton):
 
     def mousePressEvent(self, event):
         self._keyboard_focused = False
+        if event.button() == Qt.MouseButton.LeftButton and self.isEnabled():
+            self._pressed = True
         _FocusDismissFilter.unmark_keyboard_focused(self)
         _FocusDismissFilter.dismiss_all()
         self.update()
@@ -475,6 +581,7 @@ class SidebarButton(QPushButton):
 
     def mouseReleaseEvent(self, event):
         self._keyboard_focused = False
+        self._pressed = False
         _FocusDismissFilter.unmark_keyboard_focused(self)
         self.update()
         super().mouseReleaseEvent(event)
@@ -495,6 +602,7 @@ class SidebarButton(QPushButton):
         super().mouseMoveEvent(event)
 
     def leaveEvent(self, event):
+        self._pressed = False
         self.update()
         super().leaveEvent(event)
 
@@ -542,14 +650,17 @@ class SidebarButton(QPushButton):
             self._erase_row(painter, rect)
 
             selected = self.isEnabled() and self.isChecked()
+            pressed = self.isEnabled() and (self._pressed or self.isDown())
             hovered = self._hovered() and not selected
             kind = self._row_kind()
             row = rect.adjusted(4, 2, -4, -2)
             accent = self.palette().color(QPalette.ColorRole.Highlight)
-            if selected or hovered:
+            if selected or hovered or pressed:
                 painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
                 painter.setPen(Qt.PenStyle.NoPen)
-                if selected:
+                if pressed:
+                    painter.setBrush(sidebar_pressed_color(sidebar_base_color()))
+                elif selected:
                     painter.setBrush(sidebar_selected_color(sidebar_base_color()))
                 else:
                     painter.setBrush(sidebar_hover_color(sidebar_base_color()))
@@ -588,8 +699,8 @@ class SidebarButton(QPushButton):
         if not size.isValid() or size.isEmpty():
             size = QSize(16, 16)
         rtl = self.layoutDirection() == Qt.LayoutDirection.RightToLeft
-        if not self.text():
-            # An icon-only row (the community marks) centres its glyph.
+        if self._compact or not self.text():
+            # Compact icon-rail and icon-only rows centre their glyph.
             icon_rect = QRect(row.left(), row.top(), row.width(), row.height())
         elif rtl:
             icon_rect = QRect(
@@ -621,6 +732,8 @@ class SidebarButton(QPushButton):
         )
 
     def _paint_label(self, painter: QPainter, row: QRect, selected: bool) -> None:
+        if self._compact:
+            return
         from .dark import T
 
         icon_w = self.iconSize().width() if not self.icon().isNull() else 0

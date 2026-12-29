@@ -19,6 +19,10 @@ from .. import docs_source
 from ..markdown_render import render_markdown_html
 
 
+#: Maximum line measure for comfortable reading when the window is wide.
+_MAX_READ_WIDTH = 740
+
+
 class MarkdownDocView(QTextBrowser):
     """Read-only Markdown pane: links out, remote images in, palette-following."""
 
@@ -127,12 +131,23 @@ class MarkdownDocView(QTextBrowser):
         self._pending_anchor = ""
         self.scroll_to_anchor(anchor)
 
+    def _apply_reading_measure(self) -> None:
+        """Keep prose comfortably wide on maximized screens; full width when compact."""
+        available = self.width()
+        if available > _MAX_READ_WIDTH:
+            pad = min(96, (available - _MAX_READ_WIDTH) // 2)
+        else:
+            pad = 0
+        self.setViewportMargins(pad, 0, pad, 0)
+
     def showEvent(self, event):  # noqa: N802 (Qt naming)
         super().showEvent(event)
+        self._apply_reading_measure()
         QTimer.singleShot(0, self._deliver_pending_anchor)
 
     def resizeEvent(self, event):  # noqa: N802 (Qt naming)
         super().resizeEvent(event)
+        self._apply_reading_measure()
         QTimer.singleShot(0, self._deliver_pending_anchor)
 
     def refresh_theme(self, **colors) -> None:

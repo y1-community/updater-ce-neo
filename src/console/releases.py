@@ -336,7 +336,7 @@ def rows_from_releases(
     return rows
 
 
-def notes_text(row: ReleaseRow | None, software: str) -> str:
+def notes_text(row: ReleaseRow | None, software: str, package=None) -> str:
     if row is None:
         return "Select a release to read its notes."
     body = row.body or ""
@@ -345,11 +345,29 @@ def notes_text(row: ReleaseRow | None, software: str) -> str:
     body = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", body)
     body = re.sub(r"[*_`]", "", body)
     body = re.sub(r"\n{3,}", "\n\n", body).strip()
-    lines = [software or row.name, row.label, ""]
+    lines = [software or row.name, row.label]
+    rel = {"html_url": row.html_url, "tag_name": row.tag, "name": row.name}
+    if package is not None:
+        from .catalog import author_display_name, firmware_action_links
+
+        author = author_display_name(package, rel=rel)
+        if author:
+            lines.append(f"By {author}")
+        lines.append("")
+    else:
+        lines.append("")
     if body:
         lines.append(body)
     else:
         lines.append("No release notes.")
+    if package is not None:
+        from .catalog import firmware_action_links
+
+        actions = firmware_action_links(package, rel=rel)
+        if actions:
+            lines.append("")
+            for item in actions:
+                lines.append(f"{item['label']}: {item['url']}")
     if row.html_url:
         lines.extend(["", "See more", row.html_url])
     return "\n".join(lines)

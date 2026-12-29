@@ -11,28 +11,50 @@ import re
 
 # Longer labels first so "Install from a file" is not read as "Install".
 _LABELS = (
+    ("Open project website", "action_website"),
+    ("View author on GitHub", "action_author"),
     ("Install from a file", "file"),
+    ("Open release page", "open_release"),
+    ("Report an issue", "action_bug"),
     ("Keep my data:", "keep"),
+    ("Check again", "refresh"),
     ("Support Us", "support"),
-    ("Brand:", "brand"),
-    ("Model:", "model"),
-    ("Type:", "type"),
     ("Software:", "software"),
-    ("Refresh", "refresh"),
+    ("Download", "download"),
+    ("Get help", "action_chat"),
     ("Settings", "settings"),
     ("Language", "language"),
+    ("Refresh", "refresh"),
     ("Notices", "notices"),
     ("Updates", "updates"),
     ("Credits", "credits"),
     ("Themes", "themes"),
     ("Install", "install"),
+    ("Brand:", "brand"),
+    ("Model:", "model"),
+    ("Type:", "type"),
+    ("Back", "back"),
+    ("Next", "next"),
     ("Menu", "menu"),
 )
 
 
 def control_order(state) -> list[str]:
     """Every control on Select Software, left to right, top to bottom."""
-    order = ["brand", "model", "type", "software", "refresh", "list", "keep", "install", "file"]
+    order = ["back", "next", "brand", "model", "type", "software", "refresh", "list"]
+    package = getattr(state, "package", None)
+    if package is not None:
+        from .catalog import firmware_action_links
+
+        releases = getattr(state, "releases", None) or []
+        idx = getattr(state, "index", 0)
+        rel = None
+        if 0 <= idx < len(releases):
+            row = releases[idx]
+            rel = {"html_url": getattr(row, "html_url", ""), "tag_name": getattr(row, "tag", ""), "name": getattr(row, "name", "")}
+        for item in firmware_action_links(package, rel=rel):
+            order.append(item["control"])
+    order += ["keep", "install", "file"]
     if (state.software or "").casefold() == "rockbox":
         order.append("themes")
     order += ["settings", "support", "language", "notices", "updates", "credits", "menu"]
@@ -66,11 +88,23 @@ def spans_on_line(line: str) -> list[tuple[str, int, int]]:
     for label, control in _LABELS:
         for match in re.finditer(re.escape(label), line):
             start = match.start()
-            # Include the bracket or guillemet that wraps the label.
-            while start > 0 and line[start - 1] in " [«":
+            # Include only the button's own wrapping bracket/guillemet so
+            # spaces between adjacent buttons never cause overlaps.
+            close_char = ""
+            if start >= 2 and line[start - 2:start] in ("[ ", "« "):
+                close_char = "]" if line[start - 2] == "[" else "»"
+                start -= 2
+            elif start >= 1 and line[start - 1] in "[«":
+                close_char = "]" if line[start - 1] == "[" else "»"
                 start -= 1
             end = match.end()
-            while end < len(line) and line[end] in " ]»":
+            if close_char:
+                close_pos = line.find(close_char, end)
+                if close_pos != -1:
+                    end = close_pos + 1
+            elif end + 2 <= len(line) and line[end:end + 2] in (" ]", " »"):
+                end += 2
+            elif end + 1 <= len(line) and line[end] in "]»":
                 end += 1
             if any(not (end <= left or start >= right) for left, right in occupied):
                 continue
@@ -90,4 +124,59 @@ def hit(lines: list[str], x: int, y: int) -> str | None:
             return control
     if re.match(r"^[> ] \S", line):
         return "list"
+    return None
+
+
+def parse_mouse_event(text: str) -> dict | None:
+    """Parse an SGR mouse report (``CSI < btn ; x ; y M/m``) into a structured event.
+
+    Supports left/middle/right clicks, releases, and wheel up/down (64/65).
+    """
+    match = re.search(r"\x1b\[<(\d+);(\d+);(\d+)([Mm])", text or "")
+    if not match:
+        return None
+    button = int(match.group(1))
+    x = int(match.group(2)) - 1
+    y = int(match.group(3)) - 1
+    terminator = match.group(4)
+    if button & 64:
+        kind = "wheel_down" if (button & 1) else "wheel_up"
+    elif terminator == "m":
+        kind = "release"
+    else:
+        kind = "press"
+    return {"kind": kind, "button": button, "x": x, "y": y}
+
+
+def hit_page(state, lines: list[str], x: int, y: int) -> tuple[str, object] | None:
+    """Map a mouse click on any TUI/CLI screen to the same action as keyboard input."""
+    if y < 0 or y >= len(lines) or x < 0:
+        return None
+    line = lines[y]
+    control = hit(lines, x, y)
+    if control and control != "list":
+        return ("control", control)
+    page = getattr(state, "page", "software")
+    if page == "software":
+        if re.match(r"^[> ] \S", line):
+            release_rows = [i for i, row in enumerate(lines) if re.match(r"^[> ] \S", row)]
+            if y in release_rows:
+                return ("release", release_rows.index(y))
+        return None
+    if page == "settings":
+        match = re.match(r"^[> ]\s*(\d+)\s", line)
+        if match:
+            return ("setting", int(match.group(1)) - 1)
+    elif page == "language":
+        match = re.match(r"^[> ]\s*(\d+)\s", line)
+        if match:
+            return ("language", int(match.group(1)) - 1)
+    elif page == "menu":
+        match = re.match(r"^(\d+)\s+\S", line.strip())
+        if match:
+            return ("menu", int(match.group(1)) - 1)
+    elif page in ("notices", "support", "credits", "update"):
+        url_match = re.search(r"https?://\S+", line)
+        if url_match:
+            return ("url", url_match.group(0).rstrip(".,;)"))
     return None

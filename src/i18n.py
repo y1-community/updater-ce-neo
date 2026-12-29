@@ -81,6 +81,78 @@ _STRINGS: dict = {
         "de": "von {author}",
         "ja": "作：{author}",
     },
+    "fw_action_report_issue": {
+        "en": "Report an issue",
+        "zh-CN": "报告问题",
+        "fr": "Signaler un problème",
+        "es": "Informar de un problema",
+        "de": "Problem melden",
+        "ja": "問題を報告",
+    },
+    "fw_action_get_help": {
+        "en": "Get help",
+        "zh-CN": "获取帮助",
+        "fr": "Obtenir de l'aide",
+        "es": "Obtener ayuda",
+        "de": "Hilfe erhalten",
+        "ja": "ヘルプを見る",
+    },
+    "fw_action_open_website": {
+        "en": "Open project website",
+        "zh-CN": "打开项目网站",
+        "fr": "Ouvrir le site du projet",
+        "es": "Abrir el sitio del proyecto",
+        "de": "Projektwebsite öffnen",
+        "ja": "プロジェクトサイトを開く",
+    },
+    "fw_action_view_author": {
+        "en": "View author on GitHub",
+        "zh-CN": "在 GitHub 上查看作者",
+        "fr": "Voir l'auteur sur GitHub",
+        "es": "Ver al autor en GitHub",
+        "de": "Autor auf GitHub ansehen",
+        "ja": "GitHub で作者を見る",
+    },
+    "menu_about_app": {
+        "en": "About Innioasis Updater",
+        "zh-CN": "关于 Innioasis Updater",
+        "fr": "À propos d'Innioasis Updater",
+        "es": "Acerca de Innioasis Updater",
+        "de": "Über Innioasis Updater",
+        "ja": "Innioasis Updater について",
+    },
+    "about_app_version_fmt": {
+        "en": "Version {version}",
+        "zh-CN": "版本 {version}",
+        "fr": "Version {version}",
+        "es": "Versión {version}",
+        "de": "Version {version}",
+        "ja": "バージョン {version}",
+    },
+    "install_step_breather": {
+        "en": "Getting the next step ready...",
+        "zh-CN": "正在准备下一步...",
+        "fr": "Préparation de l'étape suivante...",
+        "es": "Preparando el siguiente paso...",
+        "de": "Nächster Schritt wird vorbereitet...",
+        "ja": "次の手順を準備しています...",
+    },
+    "nav_back_tooltip": {
+        "en": "Go back to the previous step",
+        "zh-CN": "返回上一步",
+        "fr": "Revenir à l'étape précédente",
+        "es": "Volver al paso anterior",
+        "de": "Zum vorherigen Schritt zurückgehen",
+        "ja": "前の手順に戻る",
+    },
+    "nav_next_tooltip": {
+        "en": "Continue to the next step",
+        "zh-CN": "继续下一步",
+        "fr": "Passer à l'étape suivante",
+        "es": "Continuar al siguiente paso",
+        "de": "Zum nächsten Schritt weitergehen",
+        "ja": "次の手順へ進む",
+    },
 
     # Navigation
     "nav_section_main": {"zh-CN": "导航", "en": "Navigation", "fr": "Navigation", "es": "Navegación"},
@@ -1443,8 +1515,8 @@ _STRINGS: dict = {
     "settings_add_device_type_hint": {
         "en": (
             "Type is the player's hardware revision. Players of the same model "
-            "can be built in more than one revision — for example Type A and "
-            "Type B — and software is made for one of them. Check the sticker "
+            "can be built in more than one revision, such as Type A and "
+            "Type B, and software is made for one of them. Check the sticker "
             "on the back of the player; if it does not name a type, leave the "
             "first choice."
         ),
@@ -2535,7 +2607,7 @@ _STRINGS: dict = {
         "ja": "先に必要なファームウェアをインストール",
     },
     "install_first_hint": {
-        "en": "{target} works best when you start with {software}. Tell us what your {model} is running now — {software}, or {target} itself if it is already installed and working.",
+        "en": "{target} works best when you start with {software}. Tell us what your {model} is running now: {software}, or {target} itself if it is already installed and working.",
         "zh-CN": "首次设置 {target} 前，您的 {model} 需要运行 {software}，或者已经安装并可正常运行的 {target}。",
         "fr": "Avant de configurer {target} pour la première fois, votre {model} doit exécuter {software} — ou {target} lui-même s'il est déjà installé et fonctionne.",
         "es": "Antes de configurar {target} por primera vez, tu {model} debe ejecutar {software}, o {target} si ya está instalado y funciona.",
@@ -2615,7 +2687,7 @@ _STRINGS: dict = {
         "ja": "{model} では {running} が動作しているため、その上に {target} をインストールすると {running} の起動ロゴが残る場合があります。先に {software} をインストールするのが最も確実で、その後 {target} が自動的に続きます。「はい」で先に {software} をインストールし、「いいえ」で {target} を新しい設定とメディアで今すぐインストールします。",
     },
     "install_first_starting": {
-        "en": "Installing {software} first — {target} works best when you start with it.",
+        "en": "Installing {software} first, because {target} works best when you start with it.",
         "zh-CN": "正在先安装 {software}，因为 {target} 从它开始效果最好。",
         "fr": "Installation de {software} d'abord : {target} fonctionne au mieux en partant de là.",
         "es": "Instalando primero {software}: {target} funciona mejor si empiezas por ahí.",
@@ -2779,24 +2851,32 @@ _STRINGS: dict = {
         "ja": "{model} の電源を切ってから「次へ」を押してください。",
     },
     "flash_connect_prompt": {
-        "zh-CN": "请确保您的 {model} 已关机并断开连接，然后点击下一步",
-        "en": "Please make sure your {model} is powered-off and disconnected - then press Next.",
-        "fr": "Veuillez vous assurer que votre {model} est éteint et déconnecté, puis appuyez sur Suivant",
-        "es": "Por favor, asegúrate de que tu {model} esté apagado y desconectado, luego pulsa Siguiente",
-        "de": "Bitte stellen Sie sicher, dass Ihr {model} ausgeschaltet und getrennt ist – dann drücken Sie auf Weiter",
-        "ja": "{model}の電源を切り、取り外されていることを確認してから、「次へ」を押してください",
+        "zh-CN": "请关闭并断开您的 {model}。",
+        "en": "Power off and disconnect your {model}.",
+        "fr": "Éteignez et débranchez votre {model}.",
+        "es": "Apaga y desconecta tu {model}.",
+        "de": "Schalte dein {model} aus und trenne es.",
+        "ja": "{model}の電源を切り、接続を外してください。",
     },
     "flash_connect_prompt_power": {
-        "zh-CN": "请确保您的 {model} 已关机并断开连接，然后点击下一步",
-        "en": "Please make sure your {model} is powered-off and disconnected - then press Next.",
-        "fr": "Veuillez vous assurer que votre {model} est éteint et déconnecté, puis appuyez sur Suivant",
-        "es": "Por favor, asegúrate de que tu {model} esté apagado y desconectado, luego pulsa Siguiente",
-        "de": "Bitte stellen Sie sicher, dass Ihr {model} ausgeschaltet und getrennt ist – dann drücken Sie auf Weiter",
-        "ja": "{model}の電源を切り、取り外されていることを確認してから、「次へ」を押してください",
+        "zh-CN": "请关闭并断开您的 {model}。",
+        "en": "Power off and disconnect your {model}.",
+        "fr": "Éteignez et débranchez votre {model}.",
+        "es": "Apaga y desconecta tu {model}.",
+        "de": "Schalte dein {model} aus und trenne es.",
+        "ja": "{model}の電源を切り、接続を外してください。",
+    },
+    "flash_i_have_done_this": {
+        "en": "I have done this.",
+        "zh-CN": "我已完成。",
+        "fr": "C'est fait.",
+        "es": "Ya lo he hecho.",
+        "de": "Erledigt.",
+        "ja": "完了しました。",
     },
     "flash_connect_prompt_mtk": {
         "zh-CN": "请确保您的 {model} 已通过 USB 连接，然后点击下一步",
-        "en": "Please make sure your {model} is connected by USB - then press Next.",
+        "en": "Connect your {model} with USB, then press Next.",
         "fr": "Veuillez vous assurer que votre {model} est connecté par USB, puis appuyez sur Suivant",
         "es": "Por favor, asegúrate de que tu {model} esté conectado por USB, luego pulsa Siguiente",
         "de": "Bitte stellen Sie sicher, dass Ihr {model} über USB verbunden ist – dann drücken Sie auf Weiter",
@@ -3359,7 +3439,7 @@ _STRINGS: dict = {
         "ja": "管理者権限",
     },
     "install_needs_admin_body": {
-        "en": "\"Run as administrator\" is on in Settings. Innioasis Updater restarts with those rights so the flash tools run with them too — the install must be started again after the restart. Restart now?",
+        "en": "\"Run as administrator\" is on in Settings. Innioasis Updater restarts with those rights so the flash tools run with them too. You will need to start the install again after the restart. Restart now?",
         "zh-CN": "设置中已开启“以管理员身份运行”。更新程序 将以该权限重启，刷机工具也会随之获得权限——重启后需再次开始安装。现在重启？",
         "de": "„Als Administrator ausführen“ ist in den Einstellungen aktiviert. Aktualisierer wird mit diesen Rechten neu gestartet, damit auch die Flashtools damit laufen – die Installation muss nach dem Neustart erneut gestartet werden. Jetzt neu starten?",
         "fr": "« Exécuter en tant qu'administrateur » est activé dans les réglages. Programme de mise à jour redémarre avec ces droits, et les outils de flash aussi — l'installation devra être relancée après le redémarrage. Redémarrer maintenant ?",
@@ -3367,7 +3447,7 @@ _STRINGS: dict = {
         "ja": "設定で「管理者として実行」がオンになっています。アップデーターはフラッシュツールにも権限を引き継ぐため管理者権限で再起動します。再起動後にもう一度インストールを開始する必要があります。今すぐ再起動しますか？",
     },
     "install_needs_admin_body_mediatek": {
-        "en": "\"Run as administrator\" is on in Settings. MediaTek Installer restarts with those rights so the flash tools run with them too — the install must be started again after the restart. Restart now?",
+        "en": "\"Run as administrator\" is on in Settings. MediaTek Installer restarts with those rights so the flash tools run with them too. You will need to start the install again after the restart. Restart now?",
         "zh-CN": "设置中已开启“以管理员身份运行”。MediaTek 安装工具 将以该权限重启，刷机工具也会随之获得权限——重启后需再次开始安装。现在重启？",
         "de": "„Als Administrator ausführen“ ist in den Einstellungen aktiviert. MediaTek Installer wird mit diesen Rechten neu gestartet, damit auch die Flashtools damit laufen – die Installation muss nach dem Neustart erneut gestartet werden. Jetzt neu starten?",
         "fr": "« Exécuter en tant qu'administrateur » est activé dans les réglages. L'Installateur MediaTek redémarre avec ces droits, et les outils de flash aussi — l'installation devra être relancée après le redémarrage. Redémarrer maintenant ?",
@@ -4155,8 +4235,8 @@ _STRINGS: dict = {
     # USB device at all: a controller that has stopped answering needs a power
     # cycle, and telling the user to replug the player would waste their time.
     "err_usb_bus_down_recovery": {
-        "en": "macOS can't see any USB device right now, so your {model} can't be reached. Unplug the player and any USB hub or dock, then restart the Mac - the USB controller needs a power cycle before another install can start.",
-        "zh-CN": "macOS 目前无法识别任何 USB 设备，因此无法连接您的 {model}。请拔下播放器和所有 USB 集线器/扩展坞，然后重启 Mac, , USB 控制器需要断电重启后才能再次安装。",
+        "en": "macOS can't see any USB device right now, so your {model} can't be reached. Unplug the player and any USB hub or dock, then restart the Mac. The USB controller needs a full restart before another install can begin.",
+        "zh-CN": "macOS 目前无法识别任何 USB 设备，因此无法连接您的 {model}。请拔下播放器和所有 USB 集线器/扩展坞，然后重启 Mac。USB 控制器需要断电重启后才能再次安装。",
         "fr": "macOS ne détecte aucun périphérique USB pour le moment, votre {model} est donc inaccessible. Débranchez le lecteur ainsi que tout concentrateur ou dock USB, puis redémarrez le Mac - le contrôleur USB doit être remis sous tension avant une nouvelle installation.",
         "es": "macOS no detecta ningún dispositivo USB ahora mismo, así que no se puede acceder a tu {model}. Desconecta el reproductor y cualquier concentrador o base USB, y reinicia el Mac: el controlador USB necesita un ciclo de alimentación antes de otra instalación.",
         "de": "macOS erkennt derzeit kein USB-Gerät, daher ist Ihr {model} nicht erreichbar. Trennen Sie den Player sowie alle USB-Hubs und Docks, und starten Sie den Mac neu - der USB-Controller braucht einen Neustart der Stromversorgung, bevor eine weitere Installation beginnen kann.",
@@ -6334,7 +6414,7 @@ _STRINGS: dict = {
         "ru": "Какой тип у моего {model}?",
     },
     "rockbox_y1_theme_warning_prompt": {
-        "en": "Rockbox on Y1 no longer supports iPod classic (240p) themes from Rockbox.org - you'll have to use 360p Rockbox themes made for Y1 - click next to continue",
+        "en": "Rockbox on Y1 no longer supports iPod classic (240p) themes from Rockbox.org. Use 360p Rockbox themes made for Y1 instead, then click Next to continue.",
         "zh-CN": "Y1 上的 Rockbox 不再支持 Rockbox.org 的 iPod classic (240p) 主题 — 您必须使用专为 Y1 制作的 360p Rockbox 主题 — 点击下一步继续",
         "de": "Rockbox auf dem Y1 unterstützt keine iPod classic (240p)-Themes von Rockbox.org mehr – Sie müssen für den Y1 erstellte 360p-Rockbox-Themes verwenden – klicken Sie auf Weiter, um fortzufahren",
         "fr": "Rockbox sur Y1 ne prend plus en charge les thèmes iPod classic (240p) de Rockbox.org - vous devrez utiliser les thèmes Rockbox 360p conçus pour Y1 - cliquez sur suivant pour continuer",
@@ -6796,8 +6876,8 @@ _STRINGS: dict = {
         "es": "Desempaquetando {part}...",
     },
     "action_recover_powercycle": {
-        "zh-CN": "请将播放器断电重启（长按电源键约 10 秒），然后重新连接, , 正在重试…",
-        "en": "Power-cycle the player (hold power ~10s), then reconnect it - retrying...",
+        "zh-CN": "请将播放器断电重启（长按电源键约 10 秒），然后重新连接。正在重试…",
+        "en": "Hold power for about 10 seconds to restart the player, then reconnect it. Retrying...",
         "fr": "Redémarrez le lecteur (maintenez le bouton marche ~10 s), puis reconnectez-le, nouvelle tentative…",
         "es": "Apaga y enciende el reproductor (mantén el botón de encendido ~10 s) y reconéctalo: reintentando...",
     },
@@ -6820,14 +6900,14 @@ _STRINGS: dict = {
         "es": "El dispositivo dejó de responder mientras se configuraba el agente de descarga. Apágalo por completo, reconéctalo y reintenta.",
     },
     "action_detected_brom": {
-        "zh-CN": "已检测到设备（BROM 模式）, , 正在配置下载代理…",
-        "en": "Device detected (BROM mode) - configuring download agent...",
+        "zh-CN": "已检测到设备（BROM 模式），正在配置下载代理…",
+        "en": "Device detected (BROM mode). Setting up the download agent...",
         "fr": "Appareil détecté (mode BROM), configuration de l'agent de téléchargement…",
         "es": "Dispositivo detectado (modo BROM): configurando el agente de descarga...",
     },
     "action_detected_preloader": {
-        "zh-CN": "已检测到设备（preloader 模式）, , 正在配置下载代理…",
-        "en": "Device detected (preloader mode) - configuring download agent...",
+        "zh-CN": "已检测到设备（preloader 模式），正在配置下载代理…",
+        "en": "Device detected (preloader mode). Setting up the download agent...",
         "fr": "Appareil détecté (mode preloader), configuration de l'agent de téléchargement…",
         "es": "Dispositivo detectado (modo preloader): configurando el agente de descarga...",
     },
@@ -6838,8 +6918,8 @@ _STRINGS: dict = {
         "es": "El reproductor dejó de responder al iniciar el agente de descarga. Esperando a que vuelva...",
     },
     "action_device_connected": {
-        "zh-CN": "设备已连接, , 正在准备写入命令…",
-        "en": "Device connected - preparing write commands...",
+        "zh-CN": "设备已连接，正在准备写入命令…",
+        "en": "Device connected. Preparing write commands...",
         "fr": "Appareil connecté, préparation des commandes d'écriture…",
         "es": "Dispositivo conectado: preparando los comandos de escritura...",
     },
@@ -6862,8 +6942,8 @@ _STRINGS: dict = {
         "es": "Reiniciando el reproductor en modo BROM...",
     },
     "log_install_writing": {
-        "zh-CN": "正在安装, , 正在写入固件镜像…",
-        "en": "Install in Progress - writing firmware images...",
+        "zh-CN": "正在安装，正在写入固件镜像…",
+        "en": "Installing firmware images...",
         "fr": "Installation en cours, écriture des images firmware…",
         "es": "Instalación en curso: escribiendo las imágenes de firmware...",
     },
@@ -7702,7 +7782,7 @@ _STRINGS: dict = {
         "ja": "{model} の {software} は 240p iPod Classic テーマに対応しています",
     },
     "completion_240p_manual_body": {
-        "en": "You don't need the 360p theme pack — click {get_themes} to browse compatible 240p themes.",
+        "en": "You don't need the 360p theme pack. Click {get_themes} to browse compatible 240p themes.",
         "zh-CN": "您不需要 360p 主题包 — 点击{get_themes}即可浏览兼容的 240p 主题。",
         "de": "Sie benötigen das 360p-Designpaket nicht — klicken Sie auf {get_themes}, um kompatible 240p-Designs zu durchsuchen.",
         "fr": "Vous n'avez pas besoin du pack de thèmes 360p — cliquez sur {get_themes} pour parcourir les thèmes 240p compatibles.",

@@ -975,6 +975,68 @@ class _Tokens:
 
         if IS_LINUX and use_native_linux_colors and palette is not None:
             self._apply_linux_palette(palette, dark=d)
+        elif IS_LINUX and not b:
+            try:
+                from ..linux_desktop import desktop_surface_tokens
+
+                tokens = desktop_surface_tokens(dark=d)
+                self.bg = tokens["bg"]
+                self.bg_nav = tokens["bg_nav"]
+                self.bg_card = tokens["bg_card"]
+                self.bg_elev = tokens["bg_elev"]
+                self.border = tokens["border"]
+            except Exception:
+                pass
+        elif not b:
+            # Respect the OS system label colors on macOS/Windows instead of
+            # forcing pure #ffffff / #000000 everywhere.
+            self._apply_system_text_tokens(palette, dark=d)
+
+    def _apply_system_text_tokens(self, palette: QPalette | None, *, dark: bool) -> None:
+        """Align foreground tokens with native OS label colors when available."""
+        bg_col = QColor(self.bg)
+        if not bg_col.isValid():
+            return
+
+        def _valid_fg(hex_str: str) -> str | None:
+            col = QColor(hex_str)
+            if not col.isValid():
+                return None
+            if contrast_ratio(col, bg_col) >= 4.5:
+                return col.name()
+            return None
+
+        if sys.platform == "darwin":
+            try:
+                from AppKit import NSColor
+
+                def _ns_hex(c) -> str | None:
+                    rgb = c.colorUsingColorSpaceName_("NSCalibratedRGBColorSpace")
+                    if rgb is None:
+                        return None
+                    return f"#{int(rgb.redComponent() * 255):02x}{int(rgb.greenComponent() * 255):02x}{int(rgb.blueComponent() * 255):02x}"
+
+                lbl = _ns_hex(NSColor.labelColor())
+                sec = _ns_hex(NSColor.secondaryLabelColor())
+                if lbl and _valid_fg(lbl):
+                    self.fg = lbl
+                    self.fg_dim = lbl
+                if sec and _valid_fg(sec):
+                    self.fg_muted = sec
+                    self.subtext = sec
+                return
+            except Exception:
+                pass
+
+        if palette is not None:
+            wt = palette.color(QPalette.ColorRole.WindowText)
+            if wt.isValid() and _valid_fg(wt.name()):
+                self.fg = wt.name()
+                self.fg_dim = wt.name()
+            ph = palette.color(QPalette.ColorRole.PlaceholderText)
+            if ph.isValid() and _valid_fg(ph.name()):
+                self.fg_muted = ph.name()
+                self.subtext = ph.name()
 
     def _apply_linux_palette(self, palette: QPalette, *, dark: bool) -> None:
         """Use the desktop's palette roles for app surfaces and foregrounds."""
@@ -1695,9 +1757,9 @@ def _build_qss() -> str:
     except ImportError:
         use_glass = False
 
-    # The window itself is transparent so Liquid Glass / acrylic shows in the
-    # margins, sidebar gaps, and title bar. Cards are a light frost. Labels
-    # that change text are not left transparent: they erase their own rect.
+    # The window stays transparent so the sidebar material can show in the
+    # rail. Content pages paint a solid plate. Labels that change text erase
+    # their own rect.
     window_bg = t.bg
     dialog_bg = t.bg_card
     dialog_border = f"1px solid {t.border}"
@@ -2187,6 +2249,12 @@ def theme_fingerprint(app: QApplication | None = None, *, platform_dark: bool = 
             style_name = st.objectName() or (st.metaObject().className() if st.metaObject() else str(type(st).__name__))
     except Exception:
         style_name = ""
+    try:
+        from .glass import chrome_material
+
+        chrome_kind = chrome_material() if sys.platform == "darwin" else ""
+    except Exception:
+        chrome_kind = ""
     return (
         scheme,
         is_system_dark_mode() if platform_dark else None,
@@ -2195,6 +2263,7 @@ def theme_fingerprint(app: QApplication | None = None, *, platform_dark: bool = 
         palette_fingerprint,
         icon_style,
         style_name,
+        chrome_kind,
     )
 
 
@@ -2545,6 +2614,7 @@ class ThemeWatcher(QObject):
         self._installed = True
         self._install_macos_accent_observer()
         self._install_macos_appearance_observer()
+        self._install_macos_accessibility_observer()
         self._poll_timer.start()
 
     def stop(self) -> None:
@@ -2583,6 +2653,17 @@ class ThemeWatcher(QObject):
             except Exception:
                 pass
             self._macos_appearance_observer = None
+        accessibility_observer = getattr(self, "_macos_accessibility_observer", None)
+        if accessibility_observer is not None:
+            try:
+                from AppKit import NSWorkspace
+
+                NSWorkspace.sharedWorkspace().notificationCenter().removeObserver_(
+                    accessibility_observer
+                )
+            except Exception:
+                pass
+            self._macos_accessibility_observer = None
 
     def _install_macos_accent_observer(self) -> None:
         """Repaint when System Settings changes the accent colour.
@@ -2655,6 +2736,45 @@ class ThemeWatcher(QObject):
     def _macos_appearance_changed(self) -> None:
         """The host flipped light/dark: restyle with the new appearance."""
         self.schedule()
+
+    def _install_macos_accessibility_observer(self) -> None:
+        """Repaint and toggle glass when Reduce Transparency / Increase Contrast flips."""
+        if sys.platform != "darwin":
+            return
+        try:
+            import AppKit
+            from Foundation import NSOperationQueue
+        except Exception:
+            logger.debug(
+                "AppKit is unavailable for the accessibility display notification",
+                exc_info=True,
+            )
+            return
+        try:
+            center = AppKit.NSWorkspace.sharedWorkspace().notificationCenter()
+            notif_name = getattr(
+                AppKit,
+                "NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification",
+                "NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification",
+            )
+            self._macos_accessibility_observer = (
+                center.addObserverForName_object_queue_usingBlock_(
+                    notif_name,
+                    None,
+                    NSOperationQueue.mainQueue(),
+                    lambda _notification: self._macos_accessibility_changed(),
+                )
+            )
+        except Exception:
+            logger.debug(
+                "could not observe macOS accessibility display changes", exc_info=True
+            )
+
+    def _macos_accessibility_changed(self) -> None:
+        """Accessibility display options changed: force-schedule a live chrome refresh."""
+        if not self._installed:
+            return
+        self._request(force=True)
 
     def _on_palette_changed(self, palette=None) -> None:
         if not self._installed or self._applying:

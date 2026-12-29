@@ -376,6 +376,8 @@ class DonationStatusBar(QStatusBar):
 
         self.setObjectName("donation_status_bar")
         if glass_surfaces_enabled():
+            # The rail keeps the sidebar material under Credits / Thanks.
+            # The content side of the bar is a solid plate.
             self.setStyleSheet(
                 "QStatusBar#donation_status_bar { background: transparent;"
                 " color: palette(window-text); border: none; min-height: 30px; }"
@@ -418,7 +420,7 @@ class DonationStatusBar(QStatusBar):
 
     def paintEvent(self, event):  # noqa: N802 (Qt naming)
         """Leave the window material in place. The native panel is the plate."""
-        from .ui.surfaces import glass_surfaces_enabled
+        from .ui.surfaces import glass_surfaces_enabled, paint_content_beside_rail
         if glass_surfaces_enabled():
             from PySide6.QtGui import QColor, QPainter
 
@@ -426,6 +428,7 @@ class DonationStatusBar(QStatusBar):
             painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
             painter.fillRect(event.rect(), QColor(0, 0, 0, 0))
             painter.end()
+            paint_content_beside_rail(self)
         else:
             super().paintEvent(event)
 
@@ -452,29 +455,26 @@ class DonationStatusBar(QStatusBar):
             host = getattr(self, name, None)
             if host is None:
                 continue
-            if not glass:
-                # Without a backdrop there is nothing to show through: the host
-                # must paint the window surface itself. A transparent host left
-                # the previous, longer donor line behind the new one, because
-                # nothing underneath was asked to repaint it.
-                host.setStyleSheet("")
-                paint_window_surface(host)
-                continue
-            host.setAutoFillBackground(False)
-            host.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
-            host.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True if glass else False)
-            host.setStyleSheet("background: transparent; border: none;")
-            pal = host.palette()
-            for group in (
-                QPalette.ColorGroup.Active,
-                QPalette.ColorGroup.Inactive,
-                QPalette.ColorGroup.Disabled,
-            ):
-                pal.setColor(group, QPalette.ColorRole.Window, clear)
-                pal.setColor(group, QPalette.ColorRole.Base, clear)
-            host.setPalette(pal)
-            if glass:
+            # Content hosts paint the solid bar plate. Credits sits over the
+            # rail, so that host stays clear for the sidebar material.
+            if name == "_donation_container" and glass:
+                host.setAutoFillBackground(False)
+                host.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
+                host.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+                host.setStyleSheet("background: transparent; border: none;")
+                pal = host.palette()
+                for group in (
+                    QPalette.ColorGroup.Active,
+                    QPalette.ColorGroup.Inactive,
+                    QPalette.ColorGroup.Disabled,
+                ):
+                    pal.setColor(group, QPalette.ColorRole.Window, clear)
+                    pal.setColor(group, QPalette.ColorRole.Base, clear)
+                host.setPalette(pal)
                 show_glass_backdrop(host)
+                continue
+            host.setStyleSheet("")
+            paint_window_surface(host)
 
     def _build_ui(self, on_support, on_credits=None):
         t = T()

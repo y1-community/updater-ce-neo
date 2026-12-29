@@ -50,12 +50,14 @@ from PySide6.QtGui import (
     QFont,
     QGuiApplication,
     QIcon,
+    QPainter,
     QPalette,
     QPen,
     QPixmap,
 )
 from PySide6.QtWidgets import (
     QApplication,
+    QBoxLayout,
     QButtonGroup,
     QComboBox,
     QDialog,
@@ -64,6 +66,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -134,11 +137,12 @@ from .dark import T, ThemeWatcher, is_dark, theme_text_color
 from .glass import (
     HEADER_CONTENT_HEIGHT,
     apply_glass,
+    apply_sidebar_material,
     apply_windows_acrylic,
     apply_windows_dark_titlebar,
-    disable_window_maximize,
     ensure_window_maximize_enabled,
     set_window_close_button_enabled,
+    sync_sidebar_material,
 )
 from ..themes_journey import ThemesJourney
 from .error_page import ErrorPage
@@ -149,8 +153,10 @@ from .settings_page import SettingsPage
 from .support_page import SupportPage
 from .icons import get_symbol_icon
 from .widgets import CurrentPageStack
-from .surfaces import paint_window_surface
+from .surfaces import paint_sidebar_host, paint_window_surface
 from .sidebar import (
+    SIDEBAR_COMPACT_BREAKPOINT,
+    SIDEBAR_COMPACT_WIDTH,
     SidebarButton,
     SidebarWidth,
     sidebar_row_min_height,
@@ -231,11 +237,11 @@ _PAGE_NOTICES = 8
 # instructions the reader is following, and the same on every desktop.
 DEFAULT_WINDOW_WIDTH = 760
 DEFAULT_WINDOW_HEIGHT = 520
-# The floor is what the rail plus one readable page column need — the same
-# floor the app always had, so a small display still gets a usable window. The
-# ceiling is the catalogue's own preferred layout, so no page can turn the
-# window into a wide desktop app.
-MINIMUM_WINDOW_WIDTH = 640
+# The floor allows compact quarter/half-screen tiles (480 px with compact
+# icon rail) while keeping the page column readable. The ceiling is the
+# catalogue's own preferred layout, so no page can turn the window into a wide
+# desktop app.
+MINIMUM_WINDOW_WIDTH = 480
 MINIMUM_WINDOW_HEIGHT = 340
 MAXIMUM_WINDOW_WIDTH = 920
 # The tallest the app may size itself to. A page with more content than this
@@ -409,6 +415,145 @@ def _mouse_button_held() -> bool:
     return QApplication.mouseButtons() != Qt.MouseButton.NoButton
 
 
+class _NavSegmentPill(QWidget):
+    """Finder/Settings-style segmented `< | >` pill for install step Back/Next."""
+
+    back_clicked = Signal()
+    next_clicked = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("navSegmentPill")
+        self.setFixedSize(64, 30)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self._back_btn = self._make_half(
+            "chevron.left", tr("btn_back"), tr("nav_back_tooltip"), left=True
+        )
+        self._next_btn = self._make_half(
+            "chevron.right", tr("btn_next"), tr("nav_next_tooltip"), left=False
+        )
+        self._back_btn.clicked.connect(self.back_clicked.emit)
+        self._next_btn.clicked.connect(self.next_clicked.emit)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(1, 1, 1, 1)
+        row.setSpacing(0)
+        row.addWidget(self._back_btn)
+        row.addSpacing(0)
+        row.addWidget(self._next_btn)
+        self.set_state(back_enabled=False, next_enabled=False)
+        self.setVisible(False)
+
+    def _make_half(self, symbol: str, label: str, tooltip: str, *, left: bool) -> QPushButton:
+        btn = QPushButton("", self)
+        btn.setObjectName("navSegmentBack" if left else "navSegmentNext")
+        btn.setFixedSize(31, 28)
+        btn.setFlat(True)
+        btn.setAutoDefault(False)
+        btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        btn.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        btn.setAttribute(Qt.WidgetAttribute.WA_MacShowFocusRect, False)
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn.setToolTip(tooltip)
+        btn.setAccessibleName(label)
+        btn._symbol = symbol
+        btn._is_left = left
+        btn._pressed = False
+        btn.setStyleSheet("")
+
+        def _paint(event, _b=btn):
+            from PySide6.QtGui import QPainterPath
+
+            p = QPainter(_b)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            try:
+                dark = is_dark()
+                if _b.isEnabled() and (_b.isDown() or _b._pressed):
+                    wash = QColor(255, 255, 255, 44) if dark else QColor(0, 0, 0, 26)
+                elif _b.isEnabled() and _b.underMouse():
+                    wash = QColor(255, 255, 255, 24) if dark else QColor(0, 0, 0, 14)
+                else:
+                    wash = None
+                if wash is not None:
+                    path = QPainterPath()
+                    r = 14.0
+                    rect = _b.rect().adjusted(0, 0, 0, 0)
+                    if _b._is_left:
+                        path.moveTo(rect.right(), rect.top())
+                        path.lineTo(rect.left() + r, rect.top())
+                        path.quadTo(rect.left(), rect.top(), rect.left(), rect.top() + r)
+                        path.lineTo(rect.left(), rect.bottom() - r)
+                        path.quadTo(rect.left(), rect.bottom(), rect.left() + r, rect.bottom())
+                        path.lineTo(rect.right(), rect.bottom())
+                    else:
+                        path.moveTo(rect.left(), rect.top())
+                        path.lineTo(rect.right() - r, rect.top())
+                        path.quadTo(rect.right(), rect.top(), rect.right(), rect.top() + r)
+                        path.lineTo(rect.right(), rect.bottom() - r)
+                        path.quadTo(rect.right(), rect.bottom(), rect.right() - r, rect.bottom())
+                        path.lineTo(rect.left(), rect.bottom())
+                    path.closeSubpath()
+                    p.fillPath(path, wash)
+                icon = _b.icon()
+                if not icon.isNull():
+                    sz = _b.iconSize()
+                    mode = QIcon.Mode.Normal if _b.isEnabled() else QIcon.Mode.Disabled
+                    pix = icon.pixmap(sz, mode)
+                    p.setOpacity(1.0 if _b.isEnabled() else 0.38)
+                    p.drawPixmap(
+                        (_b.width() - sz.width()) // 2,
+                        (_b.height() - sz.height()) // 2,
+                        pix,
+                    )
+            finally:
+                p.end()
+
+        btn.paintEvent = _paint
+        return btn
+
+    def refresh_theme(self) -> None:
+        fg = theme_text_color().name()
+        for btn in (self._back_btn, self._next_btn):
+            btn.setIcon(get_symbol_icon(btn._symbol, 12, color=fg))
+            btn.setIconSize(QSize(12, 12))
+            btn.update()
+        self.update()
+
+    def retranslate(self) -> None:
+        self._back_btn.setToolTip(tr("nav_back_tooltip"))
+        self._back_btn.setAccessibleName(tr("btn_back"))
+        self._next_btn.setToolTip(tr("nav_next_tooltip"))
+        self._next_btn.setAccessibleName(tr("btn_next"))
+
+    def set_state(self, *, back_enabled: bool, next_enabled: bool) -> None:
+        self._back_btn.setEnabled(bool(back_enabled))
+        self._back_btn.setCursor(
+            Qt.CursorShape.PointingHandCursor if back_enabled else Qt.CursorShape.ArrowCursor
+        )
+        self._next_btn.setEnabled(bool(next_enabled))
+        self._next_btn.setCursor(
+            Qt.CursorShape.PointingHandCursor if next_enabled else Qt.CursorShape.ArrowCursor
+        )
+        self.refresh_theme()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        try:
+            dark = is_dark()
+            fill = QColor(255, 255, 255, 22) if dark else QColor(0, 0, 0, 10)
+            border = QColor(255, 255, 255, 36) if dark else QColor(0, 0, 0, 24)
+            divider = QColor(255, 255, 255, 30) if dark else QColor(0, 0, 0, 20)
+            rect = self.rect().adjusted(1, 1, -1, -1)
+            p.setBrush(fill)
+            p.setPen(border)
+            p.drawRoundedRect(rect, rect.height() / 2.0, rect.height() / 2.0)
+            mid_x = self.width() // 2
+            p.setPen(divider)
+            p.drawLine(mid_x, 8, mid_x, self.height() - 8)
+        finally:
+            p.end()
+
+
 class DraggableHeaderBar(QWidget):
     """Draggable header row: brand icon, title, and the active page name.
 
@@ -423,6 +568,16 @@ class DraggableHeaderBar(QWidget):
         self.setAutoFillBackground(False)
         self._dragging = False
         self._drag_offset = None
+
+    def paintEvent(self, event):  # noqa: N802 (Qt naming)
+        from .surfaces import paint_content_beside_rail, sidebar_chrome_enabled
+
+        if sidebar_chrome_enabled():
+            # Leave the rail's title strip clear so the sidebar material runs
+            # under the traffic lights; the content caption stays a solid plate.
+            paint_content_beside_rail(self)
+            return
+        super().paintEvent(event)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton and not caption_drag_blocked(
@@ -619,12 +774,12 @@ def can_inline_title_with_window_controls() -> bool:
         return True
     if sys.platform == "win32" or platform.system() == "Windows":
         return True
+    if os.environ.get("UPDATER_INLINE_TITLE") == "1":
+        return True
     if sys.platform.startswith("linux"):
         # On Linux, prefer native window decorations for better theme integration
         # like Konsole - show app name and window controls in the system titlebar
         return False
-    if os.environ.get("UPDATER_INLINE_TITLE") == "1":
-        return True
     return False
 
 
@@ -889,14 +1044,31 @@ class MainWindow(QMainWindow):
             sys.platform.startswith("linux") or platform.system() == "Linux"
         ) and can_inline_title_with_window_controls()
         if is_linux_inline:
-            flags = Qt.FramelessWindowHint | Qt.WindowCloseButtonHint
+            flags = (
+                Qt.FramelessWindowHint
+                | Qt.WindowMinimizeButtonHint
+                | Qt.WindowMaximizeButtonHint
+                | Qt.WindowCloseButtonHint
+            )
         else:
             flags = (
                 self.windowFlags()
                 | Qt.WindowCloseButtonHint
                 | Qt.WindowMinimizeButtonHint
+                | Qt.WindowMaximizeButtonHint
             )
         self.setWindowFlags(flags)
+        # Qt only honours a translucent NSWindow if the attribute is set
+        # before the window is first shown. Behind-window sidebar material
+        # cannot sample the desktop while the window stays opaque.
+        if sys.platform == "darwin":
+            try:
+                from .glass import is_glass_supported
+
+                if is_glass_supported():
+                    self.setAttribute(Qt.WA_TranslucentBackground, True)
+            except Exception:
+                pass
         
         # On Linux with frameless windows, install an event filter to handle
         # edge-based resizing (since there's no system frame to handle it).
@@ -1415,35 +1587,35 @@ class MainWindow(QMainWindow):
     def _build_ui(self):
         central = QWidget(self)
         central.setObjectName("centralWidget")
-        # Opaque client area. A translucent central widget keeps the previous
-        # page's pixels, so the next screen is painted on top of the last one.
-        paint_window_surface(central)
+        # The rail is the glassy host; the content column paints the solid plate.
+        paint_sidebar_host(central)
         self.setCentralWidget(central)
         central_layout = QVBoxLayout(central)
         central_layout.setContentsMargins(0, 0, 0, 0)
         central_layout.setSpacing(0)
 
-        # 1. Unified Draggable Title / Header Bar at the top (if supported)
+        # 1. Unified Draggable Title / Header Bar
+        # On macOS, the header bar lives at the top of content_col so the
+        # sidebar glass runs unbroken behind traffic lights, app icon/title,
+        # nav rows, and bottom Credits / Thanks. On Windows/Linux inline mode,
+        # _title_bar spans the top row with _brand_slot width-locked to nav.
         is_inline = can_inline_title_with_window_controls()
         is_mac = sys.platform == "darwin"
         if is_inline:
             self._title_bar = self._build_header_bar()
-            if is_mac:
-                self._title_bar.setParent(self)
-                self._title_bar.setGeometry(0, 0, self.width(), int(HEADER_CONTENT_HEIGHT))
-                self._title_bar.raise_()
-                self._sync_mac_header_margins()
-            else:
+            if not is_mac:
                 central_layout.addWidget(self._title_bar)
         else:
             self._title_bar = None
             self._window_controls = None
+            self._brand_slot = None
             central_layout.setContentsMargins(0, 0, 0, 0)
 
         # 2. Body row: Navigation sidebar on left, stacked pages on right
         body = QWidget()
         body.setObjectName("mainBody")
-        paint_window_surface(body)
+        self._body = body
+        paint_sidebar_host(body)
         outer = QHBoxLayout(body)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
@@ -1459,6 +1631,9 @@ class MainWindow(QMainWindow):
         # same journey object owns its state for both.
         self.themes = ThemesJourney()
         self._flash_page = FlashPage(journey=self.themes)
+        nav_sig = getattr(self._flash_page, "nav_controls_changed", None)
+        if nav_sig is not None and hasattr(nav_sig, "connect"):
+            nav_sig.connect(self._sync_nav_segment_pill)
         self._error_page = ErrorPage()
         self._retry_page = RetryPage()
         self._settings_page = SettingsPage()
@@ -1471,13 +1646,18 @@ class MainWindow(QMainWindow):
 
         # Mount select_page._title into the unified header bar if inlining
         if is_inline and hasattr(self, "_title_container"):
+            title = self._select_page._title
             if sys.platform == "darwin":
-                self._select_page._title.setStyleSheet(
+                title.setStyleSheet(
                     "font-size: 13px; font-weight: 600; color: palette(window-text); letter-spacing: normal; background: transparent; border: none;"
                 )
-            self._title_container.layout().addWidget(self._select_page._title)
+            title.setMinimumWidth(0)
+            title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            self._install_header_title_elision(title)
+            self._title_container.layout().addWidget(title)
             from .surfaces import seal_updating_text
-            seal_updating_text(self._select_page._title)
+            seal_updating_text(title)
+            title.setMinimumWidth(0)
             self._align_page_title()
             self._arm_caption_drag()
 
@@ -1505,10 +1685,13 @@ class MainWindow(QMainWindow):
         self._stack.addWidget(self._notices_page)
         content_col = QWidget()
         content_col.setObjectName("contentColumn")
+        self._content_col = content_col
         paint_window_surface(content_col)
         content_layout = QVBoxLayout(content_col)
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(0)
+        if is_inline and is_mac and self._title_bar is not None:
+            content_layout.addWidget(self._title_bar)
         content_layout.addWidget(self._stack, 1)
         self._inline_prompt = self._build_inline_prompt()
         content_layout.addWidget(self._inline_prompt)
@@ -1577,20 +1760,28 @@ class MainWindow(QMainWindow):
             cached_donors_path(),
             paths.RESOURCES_DIR / "donors.csv",
         ]) or "")
-        self.setStatusBar(DonationStatusBar(
-            parent=self,
+        # Mount the status/support strip inside content_col so it aligns strictly
+        # to the main content pane, while Credits / Thanks sits at the bottom of
+        # the continuous sidebar glass column.
+        self._status_bar = DonationStatusBar(
+            parent=content_col,
             donations=self._donations,
             on_support=self._on_support_clicked,
             on_credits=self._open_credits,
             on_donations_updated=self._on_donations_updated,
-        ))
-        # Credits / Thanks lives at the left of the donation bar (it hides with
-        # the rest of the bar, and with the online resources it links to).
-        self._credits_btn = self.statusBar().credits_link()
-        self.statusBar().messageChanged.connect(self._on_status_message_changed)
+        )
+        sb_credits = self._status_bar.credits_link()
+        if sb_credits is not None:
+            sb_credits.setVisible(False)
+            sb_credits.setEnabled(False)
+        content_layout.addWidget(self._status_bar)
+        self._status_bar.messageChanged.connect(self._on_status_message_changed)
         self._select_page.status_message.connect(self._show_status)
         self._apply_donation_visibility()
         self._apply_generic_mtk_branding()
+        self._build_mac_menu_bar()
+        self._sync_sidebar_glass()
+        self._sync_nav_segment_pill()
 
         # Live theme watcher for OS light/dark and accent color changes. One per
         # application: a watcher that is installed twice would refresh every
@@ -1622,20 +1813,37 @@ class MainWindow(QMainWindow):
         self.update()
         dark = is_dark()
         if sys.platform == "win32" or platform.system() == "Windows":
+            apply_windows_dark_titlebar(self, dark)
             apply_windows_acrylic(self, dark=dark)
-            apply_windows_dark_titlebar(self, dark=dark)
         elif sys.platform == "darwin":
-            apply_glass(self, dark=dark)
-            # Traffic-light geometry follows the title bar, which the refresh
-            # above may have redrawn; the window is the only place that knows
-            # how to place them.
-            try:
-                from .glass import configure_traffic_lights
+            from .glass import (
+                _drop_window_glass,
+                configure_traffic_lights,
+                is_glass_supported,
+                prepare_window_for_glass,
+            )
 
-                configure_traffic_lights(self, x_offset=18)
-            except Exception:
-                pass
+            if is_glass_supported():
+                prepare_window_for_glass(self)
+                apply_glass(self, sidebar_only=True, dark=dark)
+                apply_sidebar_material(self, getattr(self, "_nav_panel", None))
+                self.setAutoFillBackground(False)
+                self.setAttribute(Qt.WA_NoSystemBackground, False)
+                # Traffic-light geometry follows the title bar, which the refresh
+                # above may have redrawn; the window is the only place that knows
+                # how to place them.
+                try:
+                    configure_traffic_lights(self, x_offset=18)
+                except Exception:
+                    pass
+            else:
+                _drop_window_glass(self)
+                paint_window_surface(self)
+            self._sync_mac_header_margins()
         self._refresh_components()
+        from .glass import refresh_open_dialogs
+
+        refresh_open_dialogs(dark=dark)
 
     def refresh_theme(self):
         """Update window components to match active OS theme tokens."""
@@ -1678,6 +1886,10 @@ class MainWindow(QMainWindow):
         self._brand_container = QWidget()
         self._brand_container.setObjectName("brandContainer")
         self._brand_container.setAutoFillBackground(False)
+        self._brand_container.setMinimumWidth(0)
+        self._brand_container.setSizePolicy(
+            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred
+        )
         brand_row = QHBoxLayout(self._brand_container)
         brand_row.setContentsMargins(0, 0, 0, 0)
         brand_row.setSpacing(8)
@@ -1707,10 +1919,12 @@ class MainWindow(QMainWindow):
         self._brand_label = QLabel(get_brand_name())
         self._brand_label.setObjectName("brandLabel")
         self._brand_label._skip_runtime_i18n = True
+        self._brand_label.setWordWrap(True)
+        self._brand_label.setMinimumWidth(0)
         self._brand_label.setStyleSheet(
             f"font-size: {brand_font_size}; font-weight: {brand_font_weight}; color: palette(window-text); letter-spacing: {brand_letter_spacing}; background: transparent; border: none;"
         )
-        title_version_row.addWidget(self._brand_label)
+        title_version_row.addWidget(self._brand_label, 0, Qt.AlignVCenter)
 
         self._brand_version = QLabel(APP_VERSION)
         self._brand_version.setObjectName("brandVersion")
@@ -1730,6 +1944,7 @@ class MainWindow(QMainWindow):
         self._version_label.linkActivated.connect(lambda url: browser.open_browser(url))
         self._version_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
         self._version_label.setCursor(Qt.PointingHandCursor)
+        self._version_label.setMinimumWidth(0)
         self._update_author_label()
         brand_text_col.addWidget(self._version_label)
 
@@ -1766,29 +1981,48 @@ class MainWindow(QMainWindow):
             and not is_mediatek_installer()
         )
 
+    def statusBar(self):
+        """Return the content-pane-aligned DonationStatusBar instance."""
+        sb = getattr(self, "_status_bar", None)
+        if sb is not None:
+            return sb
+        return super().statusBar()
+
+    def _sync_sidebar_glass(self) -> None:
+        """Keep the sidebar material, content material, and header split aligned with live nav width."""
+        nav = getattr(self, "_nav_panel", None)
+        if nav is None:
+            return
+        w = nav.width()
+        brand_slot = getattr(self, "_brand_slot", None)
+        if brand_slot is not None and w > 0 and brand_slot.width() != w:
+            brand_slot.setFixedWidth(w)
+        if sys.platform == "darwin":
+            try:
+                from .glass import set_sidebar_width, sync_window_materials
+
+                if w > 0:
+                    set_sidebar_width(self, w)
+                sync_window_materials(self, nav, sidebar_width=w if w > 0 else None, dark=is_dark())
+            except Exception:
+                try:
+                    sync_sidebar_material(self, nav)
+                except Exception:
+                    pass
+
     def _build_header_bar(self):
         t = T()
         bar = DraggableHeaderBar(self)
         bar.setFixedHeight(int(HEADER_CONTENT_HEIGHT))
-        paint_window_surface(bar)
         is_mac = sys.platform == "darwin"
         is_win = sys.platform == "win32" or platform.system() == "Windows"
         is_linux = sys.platform.startswith("linux") or platform.system() == "Linux"
         controls_left = are_window_controls_on_left()
+        if is_mac:
+            paint_window_surface(bar)
+        else:
+            paint_sidebar_host(bar)
 
-        # The window is all client area, so the caption never draws the system
-        # min/max/close buttons over it: DWM still reports their rectangle and
-        # paints nothing there. On Windows and Linux the header draws them
-        # itself, flush with the trailing edge, and reserves no margin for
-        # buttons that would never appear. macOS keeps its native traffic lights.
-        #
-        # The maximise button is disabled everywhere: maximising wastes screen
-        # real estate — the sidebar, dropdown, button and icon copy is laid out
-        # for the compact window, not a full-screen plate. Show the button only
-        # when the host forces its own title bar (system decorations on Linux
-        # that we did not opt into, or traditional title mode), where hiding the
-        # glyph would contradict the frame the user asked for; otherwise leave
-        # only min + close so the user cannot throw the app full-screen.
         from .window_controls import CaptionControlButton
         from .window_controls import WindowControls
 
@@ -1797,50 +2031,58 @@ class MainWindow(QMainWindow):
             if (is_win or is_linux) and not controls_left and can_inline_title_with_window_controls()
             else None
         )
-        _max_allowed = not (is_mac or (is_linux and self._window_controls is not None))
         if self._window_controls is not None:
+            _max_allowed = True
             CaptionControlButton.maximise_allowed = _max_allowed
             self._window_controls.set_maximise_allowed(_max_allowed)
 
-        left_margin = (84 if is_mac else 70) if controls_left else 18
-        right_margin = 24 if controls_left else (120 if is_win else (0 if self._window_controls is not None else 90))
-        if self._window_controls is not None:
-            right_margin = 0
-        if interface_is_rtl() and self._window_controls is not None:
-            # The mirrored row puts our own caption buttons on the left and the
-            # app icon on the right, where the margin reserved for the buttons
-            # was zero: the icon was pushed against (and past) the rounded
-            # corner. The trailing edge gets the same inset the leading one had.
-            left_margin, right_margin = right_margin, max(left_margin, 18)
-
-        bar_layout = QHBoxLayout(bar)
-        bar_layout.setContentsMargins(left_margin, 0, right_margin, 0)
-        bar_layout.setSpacing(10)
-        bar_layout.setAlignment(Qt.AlignVCenter)
-
-        brand = self._build_brand_header_widget()
-
-        # Title container for active page title
+        # Title container for active page title (aligned strictly to content_col)
         self._title_container = QWidget()
+        self._title_container.setMinimumWidth(0)
+        self._title_container.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
         paint_window_surface(self._title_container)
         title_cont_layout = QHBoxLayout(self._title_container)
         title_cont_layout.setContentsMargins(0, 0, 0, 0)
         title_cont_layout.setSpacing(0)
-        title_cont_layout.setAlignment(Qt.AlignVCenter)
 
-        if controls_left:
-            # macOS / left-handed DEs: brand beside the controls, page title
-            # against the trailing edge of the window.
-            bar_layout.addWidget(brand, 0, Qt.AlignVCenter)
-            bar_layout.addStretch(1)
-            title_cont_layout.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        bar_layout = QHBoxLayout(bar)
+        bar_layout.setAlignment(Qt.AlignVCenter)
+
+        if is_mac:
+            # Header bar sits inside content_col with the Finder/Settings
+            # segmented < | > pill immediately left of the page title.
+            self._brand_slot = None
+            self._nav_pill = _NavSegmentPill(bar)
+            self._nav_pill.back_clicked.connect(self._on_nav_pill_back)
+            self._nav_pill.next_clicked.connect(self._on_nav_pill_next)
+            bar_layout.setContentsMargins(14, 0, 20, 0)
+            bar_layout.setSpacing(10)
+            bar_layout.addWidget(self._nav_pill, 0, Qt.AlignVCenter)
             bar_layout.addWidget(self._title_container, 1)
         else:
-            # Windows / right-handed DEs: Brand on left, page headings beside brand, controls margin on right
-            bar_layout.addWidget(brand, 0, Qt.AlignVCenter)
-            if not is_linux:
-                bar_layout.addSpacing(28)
-            title_cont_layout.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+            self._nav_pill = None
+            left_margin = 70 if controls_left else 14
+            right_margin = 24 if controls_left else (120 if is_win else (0 if self._window_controls is not None else 90))
+            if self._window_controls is not None:
+                right_margin = 0
+            if interface_is_rtl() and self._window_controls is not None:
+                left_margin, right_margin = right_margin, max(left_margin, 14)
+
+            brand = self._build_brand_header_widget()
+            self._brand_slot = QWidget()
+            self._brand_slot.setObjectName("brandSlot")
+            self._brand_slot.setFixedWidth(self._rail_width.base)
+            paint_sidebar_host(self._brand_slot)
+            slot_layout = QHBoxLayout(self._brand_slot)
+            slot_layout.setContentsMargins(left_margin, 0, 8, 0)
+            slot_layout.setSpacing(0)
+            slot_layout.addWidget(brand, 1, Qt.AlignVCenter)
+
+            bar_layout.setContentsMargins(0, 0, right_margin, 0)
+            bar_layout.setSpacing(0)
+            bar_layout.addWidget(self._brand_slot, 0)
             bar_layout.addWidget(self._title_container, 1)
             if self._window_controls is not None:
                 bar_layout.addWidget(self._window_controls, 0, Qt.AlignVCenter)
@@ -1848,10 +2090,116 @@ class MainWindow(QMainWindow):
         self._arm_caption_drag()
         return bar
 
+    def _build_mac_menu_bar(self) -> None:
+        """Install native macOS menu bar About action opening Support Us / About."""
+        if sys.platform != "darwin":
+            return
+        if sys.platform == "darwin":
+            from PySide6.QtGui import QAction
+
+            mb = self.menuBar()
+            mb.setNativeMenuBar(True)
+            app = QApplication.instance()
+            if app is not None and app.platformName().lower() != "cocoa":
+                mb.setFixedHeight(0)
+            app_menu = mb.addMenu(get_app_name())
+            self._about_action = QAction(tr("menu_about_app"), self)
+            self._about_action.setMenuRole(QAction.MenuRole.AboutRole)
+            self._about_action.triggered.connect(self._open_about_page)
+            app_menu.addAction(self._about_action)
+
+    def _open_about_page(self) -> None:
+        """Open Support Us / About view even when donations/credits are disabled."""
+        if (
+            self._install_run_active()
+            or getattr(self, "_compact_install_screen", False)
+            or getattr(self, "_onboarding_active", False)
+        ):
+            self._open_support_modal()
+            return
+        support_page = getattr(self, "_support_page", None)
+        if support_page is not None:
+            setter = getattr(support_page, "set_about_override", None)
+            if callable(setter):
+                setter(True)
+        self._nav_to_page(_PAGE_SUPPORT)
+
+    def _sync_nav_segment_pill(self, *_args) -> None:
+        """Show and sync the top-bar `< | >` pill with the active install journey."""
+        pill = getattr(self, "_nav_pill", None)
+        if pill is None:
+            return
+        curr_idx = self._stack.currentIndex() if hasattr(self, "_stack") else _PAGE_SELECT
+        fp = getattr(self, "_flash_page", None)
+        if curr_idx != _PAGE_FLASH or fp is None:
+            pill.setVisible(False)
+            self._align_page_title()
+            return
+        back_vis = False
+        next_vis = False
+        back_en = False
+        next_en = False
+        getter = getattr(fp, "nav_controls_state", None)
+        if callable(getter):
+            try:
+                state = getter()
+                if isinstance(state, dict):
+                    back_vis = bool(state.get("back_visible"))
+                    back_en = bool(state.get("back_enabled"))
+                    next_vis = bool(state.get("next_visible"))
+                    next_en = bool(state.get("next_enabled"))
+                    if state.get("back_tooltip"):
+                        pill._back_btn.setToolTip(str(state["back_tooltip"]))
+                    if state.get("next_tooltip"):
+                        pill._next_btn.setToolTip(str(state["next_tooltip"]))
+            except Exception:
+                pass
+        else:
+            b = getattr(fp, "_back_btn", None)
+            n = getattr(fp, "_next_btn", None)
+            back_vis = bool(b is not None and not b.isHidden())
+            back_en = bool(b is not None and b.isEnabled())
+            next_vis = bool(n is not None and not n.isHidden())
+            next_en = bool(n is not None and n.isEnabled())
+        show_pill = back_vis or next_vis
+        pill.set_state(back_enabled=back_en, next_enabled=next_en)
+        pill.setVisible(show_pill)
+        self._align_page_title()
+
+    def _on_nav_pill_back(self) -> None:
+        fp = getattr(self, "_flash_page", None)
+        if fp is None:
+            return
+        trig = getattr(fp, "trigger_back", None)
+        if callable(trig):
+            trig()
+            return
+        b = getattr(fp, "_back_btn", None)
+        if b is not None and b.isEnabled():
+            b.click()
+
+    def _on_nav_pill_next(self) -> None:
+        fp = getattr(self, "_flash_page", None)
+        if fp is None:
+            return
+        trig = getattr(fp, "trigger_next", None)
+        if callable(trig):
+            trig()
+            return
+        n = getattr(fp, "_next_btn", None)
+        if n is not None and n.isEnabled():
+            n.click()
+
     def _align_page_title(self):
-        """Keep the page title against the window edge opposite the controls."""
+        """Keep page title beside `< | >` pill when visible, else platform default."""
         title = getattr(getattr(self, "_select_page", None), "_title", None)
         if title is None:
+            return
+        pill = getattr(self, "_nav_pill", None)
+        if pill is not None and not pill.isHidden():
+            title.setAlignment(
+                (Qt.AlignRight if interface_is_rtl() else Qt.AlignLeft) | Qt.AlignVCenter
+            )
             return
         title.setAlignment(page_title_alignment())
 
@@ -1878,21 +2226,32 @@ class MainWindow(QMainWindow):
         # opens at, before a language's copy has been measured.
         nav.setFixedWidth(self._rail_width.base)
 
+        is_mac = sys.platform == "darwin"
+        top_margin = int(HEADER_CONTENT_HEIGHT) if is_mac else 8
+        bottom_margin = 0
+        nav.setProperty("rail_top_margin", top_margin)
+        nav.setProperty("rail_bottom_margin", bottom_margin)
+
         layout = QVBoxLayout(nav)
-        layout.setContentsMargins(10, 8, 10, 10)
+        layout.setContentsMargins(10, top_margin, 10, bottom_margin)
         # Aqua draws the button about 6px outside the layout cell on each
         # side, so macOS needs the wider gap. Windows and Linux paint inside
         # the row, the way a WinUI or Adwaita sidebar does.
         layout.setSpacing(sidebar_row_spacing())
 
-        if not can_inline_title_with_window_controls():
+        if is_mac:
+            # macOS Settings/Finder style: no app icon or title in sidebar
+            # chrome; About Innioasis Updater opens the full Support/About view.
+            brand = self._build_brand_header_widget()
+            brand.setVisible(False)
+        elif not can_inline_title_with_window_controls():
             # On Linux with native titlebars, don't show bespoke header in sidebar
             if sys.platform.startswith("linux"):
                 pass
             else:
                 brand = self._build_brand_header_widget()
                 layout.addWidget(brand)
-                layout.addSpacing(8)
+                layout.addSpacing(6)
 
         # Exclusive navigation button group to prevent dual focus or dual checked states
         self._nav_btn_group = QButtonGroup(self)
@@ -1976,9 +2335,10 @@ class MainWindow(QMainWindow):
         # the row mirrors with the interface direction.
         self._help_row = QWidget()
         self._help_row.setObjectName("helpRow")
-        help_layout = QHBoxLayout(self._help_row)
+        help_layout = QBoxLayout(QBoxLayout.Direction.LeftToRight, self._help_row)
         help_layout.setContentsMargins(8, 4, 8, 0)
         help_layout.setSpacing(2)
+        self._help_layout = help_layout
         self._help_icon_buttons = {}
         for name, key, tip_key in (
             ("discord", "_discord_btn", "help_discord_tip"),
@@ -2014,6 +2374,19 @@ class MainWindow(QMainWindow):
         self._lang_combo.setCurrentIndex(idx if idx >= 0 else 1)
         self._lang_combo.currentIndexChanged.connect(self._on_language_changed)
         layout.addWidget(self._lang_combo)
+
+        # Credits / Thanks lives at the bottom of the sidebar column on its
+        # continuous glass surface, level with the 30px DonationStatusBar in
+        # the main content pane.
+        self._credits_btn = SidebarButton(tr("nav_credits"))
+        self._credits_btn.setObjectName("creditsNavButton")
+        self._credits_btn.setFixedHeight(30)
+        self._credits_btn.setToolTip(tr("nav_credits"))
+        self._credits_btn.setAccessibleName(tr("nav_credits"))
+        self._credits_btn.setIconSize(QSize(14, 14))
+        self._credits_btn.clicked.connect(self._open_credits)
+        layout.addSpacing(4)
+        layout.addWidget(self._credits_btn)
 
         self._nav_panel = nav
         self._nav_content = nav
@@ -2064,11 +2437,12 @@ class MainWindow(QMainWindow):
             return
         nav.setStyleSheet("")
         # No stylesheet on the rail. On glass the gaps stay clear so the
-        # window's material shows; the buttons repaint their own rows.
+        # sidebar material shows; the buttons repaint their own rows.
         # Elsewhere the rail is a solid pane so a moved highlight cannot linger.
-        # The rail carries no material of its own: the whole window is one glass
-        # surface, so a second effect view here would read as a darker panel.
-        paint_window_surface(nav)
+        paint_sidebar_host(nav)
+        if sys.platform == "darwin":
+            apply_sidebar_material(self, nav)
+        self._sync_sidebar_glass()
         nav.update()
         for btn in nav.findChildren(SidebarButton):
             # The rows belong over the rail's own plate. Raising them is what
@@ -2120,6 +2494,82 @@ class MainWindow(QMainWindow):
                     continue
                 self._lang_combo.setItemIcon(i, lang_icon)
 
+    @staticmethod
+    def _install_header_title_elision(label: QLabel) -> None:
+        """Elide header title visually on narrow windows without altering ``label.text()``."""
+        if getattr(label, "_elided_header_installed", False):
+            return
+        label._elided_header_installed = True
+
+        def _paint_elided(event, _lbl=label):
+            text = _lbl.text() or ""
+            avail = max(0, _lbl.contentsRect().width())
+            fm = _lbl.fontMetrics()
+            if not text or avail <= 0 or fm.horizontalAdvance(text) <= avail:
+                QLabel.paintEvent(_lbl, event)
+                if _lbl.toolTip():
+                    _lbl.setToolTip("")
+                return
+            elided = fm.elidedText(text, Qt.TextElideMode.ElideRight, avail)
+            if _lbl.toolTip() != text:
+                _lbl.setToolTip(text)
+            painter = QPainter(_lbl)
+            try:
+                _lbl.style().drawItemText(
+                    painter,
+                    _lbl.contentsRect(),
+                    int(_lbl.alignment()),
+                    _lbl.palette(),
+                    _lbl.isEnabled(),
+                    elided,
+                    QPalette.ColorRole.WindowText,
+                )
+            finally:
+                painter.end()
+
+        label.paintEvent = _paint_elided
+
+    def _sync_compact_rail_chrome(self) -> None:
+        """Keep auxiliary sidebar widgets (community icons, language picker) tidy in 56px mode."""
+        compact = bool(self._rail_width.compact)
+        help_layout = getattr(self, "_help_layout", None)
+        if help_layout is not None:
+            want_dir = (
+                QBoxLayout.Direction.TopToBottom
+                if compact
+                else QBoxLayout.Direction.LeftToRight
+            )
+            if help_layout.direction() != want_dir:
+                help_layout.setDirection(want_dir)
+                help_layout.setContentsMargins(0, 4, 0, 0) if compact else help_layout.setContentsMargins(8, 4, 8, 0)
+                align = Qt.AlignHCenter if compact else Qt.AlignVCenter
+                for btn in getattr(self, "_help_icon_buttons", {}).values():
+                    help_layout.setAlignment(btn, align)
+        lang_label = getattr(self, "_lang_label", None)
+        lang_combo = getattr(self, "_lang_combo", None)
+        if lang_label is not None:
+            combo_vis = lang_combo is not None and not lang_combo.isHidden()
+            lang_label.setVisible(combo_vis and not compact)
+        brand = getattr(self, "_brand_container", None)
+        if brand is not None and not sys.platform.startswith("linux") and sys.platform != "darwin":
+            brand.setVisible(not compact)
+        credits_btn = getattr(self, "_credits_btn", None)
+        if credits_btn is not None:
+            if compact:
+                credits_btn.setIcon(get_symbol_icon("info", 14, fit_box=True))
+                credits_btn.setToolTip(tr("nav_credits"))
+                credits_btn.setAccessibleName(tr("nav_credits"))
+            else:
+                credits_btn.setIcon(QIcon())
+        bar = getattr(self, "_title_bar", None)
+        if sys.platform == "darwin" and bar is not None and bar.layout() is not None:
+            # In compact 56px mode the traffic lights (x=18..72) extend 16px
+            # past the rail; pad the header left edge so title never collides.
+            left_pad = 24 if compact else 16
+            m = bar.layout().contentsMargins()
+            if m.left() != left_pad:
+                bar.layout().setContentsMargins(left_pad, m.top(), m.right(), m.bottom())
+
     def _reapply_rail_width(self) -> None:
         """Labels, theme or display may have changed: re-apply the rail width.
 
@@ -2138,7 +2588,11 @@ class MainWindow(QMainWindow):
             content_min=self._content_column_minimum(),
             language=getattr(translator(), "lang", ""),
             picker_tooltip=tr("nav_language"),
+            window_width=self.width(),
         )
+        self._sync_compact_rail_chrome()
+        self._sync_sidebar_glass()
+        QTimer.singleShot(0, self._sync_sidebar_glass)
         if not changed:
             return
         # A wider rail raises the window's own floor: dragging below it would
@@ -2181,11 +2635,12 @@ class MainWindow(QMainWindow):
         """
         t = T()
         self._apply_nav_surface()
+        paint_sidebar_host(self.centralWidget())
+        paint_sidebar_host(getattr(self, "_body", None))
+        paint_sidebar_host(getattr(self, "_title_bar", None))
         for surface in (
-            self.centralWidget(),
-            getattr(self, "_title_bar", None),
             getattr(self, "_title_container", None),
-            getattr(self, "body", None),
+            getattr(self, "_content_col", None),
             getattr(self, "_stack", None),
             getattr(self, "_notice_host", None),
             getattr(self, "_select_page", None),
@@ -2194,7 +2649,9 @@ class MainWindow(QMainWindow):
             getattr(self, "_retry_page", None),
             getattr(self, "_settings_page", None),
             getattr(self, "_diagnostics_page", None),
+            getattr(self, "_diag_placeholder", None),
             getattr(self, "_support_page", None),
+            getattr(self, "_notices_page", None),
         ):
             if surface is not None:
                 paint_window_surface(surface)
@@ -2220,6 +2677,8 @@ class MainWindow(QMainWindow):
                 f"font-size: {brand_font_size}; font-weight: {brand_font_weight}; color: palette(window-text); letter-spacing: {brand_letter_spacing}; background: transparent; border: none;"
             )
 
+        if hasattr(self, "_nav_pill") and self._nav_pill is not None:
+            self._nav_pill.refresh_theme()
         self._update_author_label()
         self._update_header_title()
 
@@ -2286,6 +2745,7 @@ class MainWindow(QMainWindow):
         self._resize_edge = None  # current resize edge being dragged
         self._resize_start_pos = None
         self._resize_start_size = None
+        self._resize_cursor_active = False
         
         # Install event filter on the window to handle mouse events for resizing
         self.installEventFilter(self)
@@ -2304,14 +2764,14 @@ class MainWindow(QMainWindow):
             return super().eventFilter(obj, event)
         
         if event.type() == QEvent.Type.MouseMove:
-            self._handle_frameless_mouse_move(event)
-            return True
+            if self._handle_frameless_mouse_move(event):
+                return True
         elif event.type() == QEvent.Type.MouseButtonPress:
-            self._handle_frameless_mouse_press(event)
-            return True
+            if self._handle_frameless_mouse_press(event):
+                return True
         elif event.type() == QEvent.Type.MouseButtonRelease:
-            self._handle_frameless_mouse_release(event)
-            return True
+            if self._handle_frameless_mouse_release(event):
+                return True
         
         return super().eventFilter(obj, event)
     
@@ -2321,10 +2781,12 @@ class MainWindow(QMainWindow):
         Returns a bitmask of resize directions or None if not near an edge.
         Uses simple integer flags for compatibility.
         """
-        if getattr(self, "_select_size_hold", None) is not None:
-            # The catalogue pins the size: an edge drag cannot change it, so it
-            # must not offer the resize cursor or start a resize either.
-            return None
+        controls = getattr(self, "_window_controls", None)
+        if controls is not None and controls.isVisible():
+            child = self.childAt(pos)
+            if child is controls or (child is not None and controls.isAncestorOf(child)):
+                return None
+
         rect = self.rect()
         edge_size = self._resize_edge_size
         x, y = pos.x(), pos.y()
@@ -2358,54 +2820,83 @@ class MainWindow(QMainWindow):
         except Exception:
             return False
     
-    def _handle_frameless_mouse_move(self, event):
+    def _handle_frameless_mouse_move(self, event) -> bool:
         """Handle mouse move for edge-based resizing."""
         pos = event.position().toPoint() if hasattr(event, "position") else event.globalPos()
         
         # Don't resize when maximized
         if self._is_maximized():
-            self.unsetCursor()
-            return
+            if getattr(self, "_resize_cursor_active", False):
+                self._resize_cursor_active = False
+                self.unsetCursor()
+            return False
         
         if self._resize_edge is not None and event.buttons() & Qt.LeftButton:
             # Resizing
             self._resize_from_edge(pos)
-            return
+            return True
         
-        # Update cursor based on position
+        # Update cursor based on position without stealing non-drag move events
         edge = self._get_frameless_resize_edge(pos)
         if edge is not None:
             self._set_resize_cursor(edge)
-        else:
+            self._resize_cursor_active = True
+        elif getattr(self, "_resize_cursor_active", False):
+            self._resize_cursor_active = False
             self.unsetCursor()
+        return False
     
-    def _handle_frameless_mouse_press(self, event):
+    def _handle_frameless_mouse_press(self, event) -> bool:
         """Handle mouse press for starting edge-based resizing."""
         if event.button() != Qt.LeftButton:
-            return
+            return False
         
         # Don't resize when maximized
         if self._is_maximized():
-            return
+            return False
         
         pos = event.position().toPoint() if hasattr(event, "position") else event.globalPos()
         
         edge = self._get_frameless_resize_edge(pos)
         if edge is not None:
+            qt_edges = Qt.Edge(0)
+            if edge & 1:
+                qt_edges |= Qt.Edge.LeftEdge
+            if edge & 2:
+                qt_edges |= Qt.Edge.RightEdge
+            if edge & 4:
+                qt_edges |= Qt.Edge.TopEdge
+            if edge & 8:
+                qt_edges |= Qt.Edge.BottomEdge
+            handle = self.windowHandle()
+            if handle is not None and hasattr(handle, "startSystemResize"):
+                try:
+                    if handle.startSystemResize(qt_edges):
+                        event.accept()
+                        return True
+                except Exception:
+                    pass
             self._resize_edge = edge
             self._resize_start_pos = pos
             self._resize_start_size = self.size()
             self.setCursor(self._get_resize_cursor_for_edge(edge))
+            self._resize_cursor_active = True
             event.accept()
+            return True
+        return False
     
-    def _handle_frameless_mouse_release(self, event):
+    def _handle_frameless_mouse_release(self, event) -> bool:
         """Handle mouse release for ending edge-based resizing."""
         if self._resize_edge is not None:
             self._resize_edge = None
             self._resize_start_pos = None
             self._resize_start_size = None
-            self.unsetCursor()
+            if getattr(self, "_resize_cursor_active", False):
+                self._resize_cursor_active = False
+                self.unsetCursor()
             event.accept()
+            return True
+        return False
     
     def _resize_from_edge(self, current_pos: QPoint):
         """Perform the actual resize based on the current edge being dragged."""
@@ -2618,7 +3109,7 @@ class MainWindow(QMainWindow):
                 self._show_install_failure("OUT_OF_STORAGE")
                 return
             self._nav_to_page(_PAGE_SELECT)
-            self._show_status(f"{tr('sel_download_failed')} \u2014 {result}", 15000)
+            self._show_status(f"{tr('sel_download_failed')}: {result}", 15000)
         else:
             self._download_active = False
             self._prep_active = True
@@ -2650,8 +3141,9 @@ class MainWindow(QMainWindow):
             if sys.platform == "darwin":
                 from .glass import _ensure_seamless_titlebar, apply_glass, configure_traffic_lights
                 _ensure_seamless_titlebar(self)
-                apply_glass(self)
+                apply_glass(self, sidebar_only=True)
                 configure_traffic_lights(self, x_offset=18)
+                apply_sidebar_material(self, getattr(self, "_nav_panel", None))
                 self._sync_mac_header_margins()
             elif sys.platform == "win32":
                 from .glass import apply_windows_acrylic, apply_windows_dark_titlebar
@@ -2662,7 +3154,7 @@ class MainWindow(QMainWindow):
             self._reasserting_chrome = False
 
     def _sync_mac_header_margins(self) -> None:
-        """Align body layout cleanly under the 44px title bar across macOS appearance states."""
+        """Keep central top margin at zero when header bar lives inside content_col."""
         if sys.platform != "darwin" or not can_inline_title_with_window_controls():
             return
         central = self.centralWidget()
@@ -2670,6 +3162,12 @@ class MainWindow(QMainWindow):
             return
         layout = central.layout()
         if layout is None:
+            return
+        bar = getattr(self, "_title_bar", None)
+        if bar is not None and bar.parentWidget() is getattr(self, "_content_col", None):
+            m = layout.contentsMargins()
+            if m.top() != 0:
+                layout.setContentsMargins(m.left(), 0, m.right(), m.bottom())
             return
         cw_y = central.geometry().y()
         needed_top = max(0, int(HEADER_CONTENT_HEIGHT) - cw_y)
@@ -2752,6 +3250,25 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self._adjust_window_geometry)
         super().mouseReleaseEvent(event)
 
+    def event(self, event):
+        if event.type() == QEvent.Type.WinIdChange and not getattr(
+            self, "_handling_winid_change", False
+        ):
+            self._handling_winid_change = True
+            try:
+                if sys.platform == "win32" or platform.system() == "Windows":
+                    dark = is_dark()
+                    apply_windows_dark_titlebar(self, dark)
+                    apply_windows_acrylic(self, dark=dark)
+                    ensure_window_maximize_enabled(self)
+                elif sys.platform == "darwin" and getattr(self, "_shown_once", False):
+                    self._reassert_mac_glass()
+            except Exception:
+                pass
+            finally:
+                self._handling_winid_change = False
+        return super().event(event)
+
     def changeEvent(self, event):
         super().changeEvent(event)
         if event.type() == QEvent.ApplicationPaletteChange:
@@ -2800,13 +3317,13 @@ class MainWindow(QMainWindow):
         if sys.platform == "darwin":
             from .glass import apply_glass, configure_traffic_lights
 
-            # One liquid-glass surface for the whole window: the rail, the pages
-            # and their cards are translucent plates over it. Deferred one turn
-            # because the window's native view only exists once show() returns;
-            # applying it here found no host and left the window unblurred.
+            # Liquid Glass / vibrancy belongs on the sidebar. The content
+            # column stays a solid plate. Deferred one turn because the
+            # window's native view only exists once show() returns.
             def _apply_native_chrome():
-                apply_glass(self)
+                apply_glass(self, sidebar_only=True)
                 configure_traffic_lights(self, x_offset=18)
+                apply_sidebar_material(self, getattr(self, "_nav_panel", None))
 
             QTimer.singleShot(0, _apply_native_chrome)
         if event.type() == QEvent.Type.Show and not getattr(self, "_chrome_watchdog", None):
@@ -2822,19 +3339,32 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        # The inline header is a manually placed child of the window on macOS,
-        # so it must follow every width change *including* an animated resize.
-        # Skipping it mid-animation left the right-anchored page heading at the
-        # width the animation started from — the heading visibly slid left or
-        # right instead of holding its place against the window edge.
         bar = getattr(self, "_title_bar", None)
         if sys.platform == "darwin" and bar is not None:
-            bar.setGeometry(0, 0, self.width(), int(HEADER_CONTENT_HEIGHT))
-            bar.raise_()
+            if bar.parentWidget() is self:
+                bar.setGeometry(0, 0, self.width(), int(HEADER_CONTENT_HEIGHT))
+                bar.raise_()
             self._sync_mac_header_margins()
         if getattr(self, "_size_animating", False):
+            self._sync_sidebar_glass()
             return
+        nav = getattr(self, "_nav_panel", None)
+        if nav is not None:
+            if self._rail_width.apply(
+                nav,
+                getattr(self, "_lang_combo", None),
+                display_width=self._display_width(),
+                content_min=self._content_column_minimum(),
+                language=getattr(translator(), "lang", ""),
+                picker_tooltip=tr("nav_language"),
+                window_width=self.width(),
+            ):
+                self._sync_compact_rail_chrome()
+                self._apply_nav_surface()
+                if hasattr(self, "_select_page"):
+                    self.setMinimumWidth(self._minimum_window_width())
         self._verify_native_chrome()
+        self._sync_sidebar_glass()
         self._schedule_caption_button_refresh()
         overlay = getattr(self, "_drop_overlay", None)
         if overlay is not None and overlay.isVisible():
@@ -2956,8 +3486,8 @@ class MainWindow(QMainWindow):
             self._caption_refreshing = False
 
     def nativeEvent(self, eventType, message):
-        """Keep Windows caption buttons and drop the second title string."""
-        if sys.platform != "win32" or not can_inline_title_with_window_controls():
+        """Keep Windows caption buttons, theme reactivity, and drop the second title string."""
+        if sys.platform != "win32":
             return super().nativeEvent(eventType, message)
         try:
             if bytes(eventType) != b"windows_generic_MSG":
@@ -2966,17 +3496,32 @@ class MainWindow(QMainWindow):
             from ctypes import wintypes
 
             msg = wintypes.MSG.from_address(int(message))
-            if msg.message == 0x001A:  # WM_SETTINGCHANGE
+            if msg.message == 0x0015:  # WM_SYSCOLORCHANGE
+                watcher = getattr(self, "_theme_watcher", None)
+                if watcher is not None:
+                    watcher.schedule()
+            elif msg.message == 0x001A:  # WM_SETTINGCHANGE
                 setting = ""
                 if msg.lParam:
                     try:
                         setting = ctypes.cast(msg.lParam, ctypes.c_wchar_p).value or ""
                     except Exception:
                         setting = ""
-                if "ImmersiveColor" in setting or "WindowsThemeElement" in setting:
+                if (
+                    "ImmersiveColor" in setting
+                    or "WindowsThemeElement" in setting
+                    or "Personalize" in setting
+                    or "HighContrast" in setting
+                ):
                     watcher = getattr(self, "_theme_watcher", None)
                     if watcher is not None:
                         watcher.schedule()
+            elif msg.message == 0x0218 and msg.wParam == 0x000A:  # WM_POWERBROADCAST (PBT_APMPOWERSTATUSCHANGE)
+                watcher = getattr(self, "_theme_watcher", None)
+                if watcher is not None:
+                    watcher.schedule()
+            if not can_inline_title_with_window_controls():
+                return super().nativeEvent(eventType, message)
             if msg.message == 0x0083 and msg.wParam:
                 class _RECT(ctypes.Structure):
                     _fields_ = [
@@ -4471,14 +5016,26 @@ class MainWindow(QMainWindow):
         header_h = 0
         title_bar = getattr(self, "_title_bar", None)
         if title_bar is not None and title_bar.isVisible():
-            header_h = title_bar.sizeHint().height() or int(HEADER_CONTENT_HEIGHT)
+            header_h = max(
+                int(title_bar.minimumHeight()),
+                int(title_bar.sizeHint().height()),
+                int(HEADER_CONTENT_HEIGHT),
+            )
         bar = self.statusBar()
-        status_h = bar.sizeHint().height() if bar is not None and bar.isVisible() else 0
+        status_h = (
+            max(int(bar.minimumHeight()), int(bar.sizeHint().height()))
+            if bar is not None and bar.isVisible()
+            else 0
+        )
         nav = getattr(self, "_nav_panel", None)
-        rail_w = nav.sizeHint().width() if nav is not None and nav.isVisible() else 0
         policy_w = getattr(self, "_rail_width", None)
-        if policy_w is not None and hasattr(policy_w, "width"):
-            rail_w = max(rail_w, int(policy_w.width))
+        if nav is not None and not nav.isHidden():
+            if policy_w is not None and hasattr(policy_w, "width") and int(policy_w.width) > 0:
+                rail_w = int(policy_w.width)
+            else:
+                rail_w = nav.width() if nav.width() > 0 else nav.sizeHint().width()
+        else:
+            rail_w = 0
         return (rail_w, header_h + status_h)
 
     def _page_content_height(self, page) -> int:
@@ -4574,6 +5131,15 @@ class MainWindow(QMainWindow):
             return available
         return max(MAXIMUM_AUTO_FIT_HEIGHT, available - SCREEN_EDGE_MARGIN)
 
+    def _select_is_narrow_or_stacked(self) -> bool:
+        """True when SelectPackagePage scrolls vertically instead of growing the window."""
+        page = getattr(self, "_select_page", None)
+        return bool(
+            self.width() < SIDEBAR_COMPACT_BREAKPOINT
+            or getattr(page, "_split_stacked_mode", False)
+            or (self.width() > 0 and self.width() - int(self._rail_width.width) < 540)
+        )
+
     def _select_page_on_screen(self) -> bool:
         """True while the software catalogue owns the window."""
         stack = getattr(self, "_stack", None)
@@ -4584,7 +5150,7 @@ class MainWindow(QMainWindow):
         )
 
     def _hold_select_window_size(self) -> None:
-        """Pin the window to the size the catalogue fitted itself to.
+        """Keep the catalogue's floor after the page has fitted itself.
 
         The catalogue measures its own content and the window follows it, so a
         border drag can only spread the two columns apart or leave an empty
@@ -4622,6 +5188,8 @@ class MainWindow(QMainWindow):
                     "Could not measure the catalogue for the size hold", exc_info=True
                 )
             need_h = min(need_h, int(self._auto_fit_height_ceiling()))
+            if self._select_is_narrow_or_stacked():
+                need_h = min(need_h, max(self.height(), floor_h, MINIMUM_WINDOW_HEIGHT))
         if self.height() < need_h:
             attempts = int(getattr(self, "_select_frame_refit_attempts", 0))
             if attempts < 4:
@@ -4629,11 +5197,14 @@ class MainWindow(QMainWindow):
                 QTimer.singleShot(0, self._refit_short_select_frame)
             return
         self._select_frame_refit_attempts = 0
-        size = QSize(self.width(), self.height())
         if getattr(self, "_select_size_hold", None) is None:
             self._select_size_hold = (self.minimumSize(), self.maximumSize())
-        self.setMinimumSize(size)
-        self.setMaximumSize(size)
+        # A min equal to max is a fixed-size hint. i3, sway, Hyprland and river
+        # float that window out of the tile, so the catalogue keeps a floor and
+        # a ceiling the window manager can still resize inside.
+        floor_w = self._minimum_window_width()
+        self.setMinimumSize(floor_w, max(floor_h, MINIMUM_WINDOW_HEIGHT))
+        self._apply_window_size_limits(need_h - self._window_chrome()[1])
 
     def _refit_short_select_frame(self) -> None:
         """Re-measure the catalogue after a frame landed below its own floor.
@@ -4642,7 +5213,7 @@ class MainWindow(QMainWindow):
         on screen, so the window grows to the release rows rather than to a
         fixed number.
         """
-        if not self._select_page_on_screen():
+        if not self._select_page_on_screen() or self._select_is_narrow_or_stacked():
             return
         self._fit_window_to_page()
 
@@ -4669,7 +5240,9 @@ class MainWindow(QMainWindow):
         if content_height is None:
             content_height = self._page_content_height(page) if page is not None else 0
         _, chrome_h = self._window_chrome()
-        max_w = MAXIMUM_WINDOW_WIDTH
+        # Auto-fit still opens at the catalogue width. The drag and tile ceiling
+        # is the screen, so a half-screen tile wider than 920 is not refused.
+        max_w = int(self.screen().availableGeometry().width()) if self.screen() is not None else MAXIMUM_WINDOW_WIDTH
         solo_settings_card = bool(
             stack is not None
             and stack.currentIndex() == _PAGE_SETTINGS
@@ -4706,16 +5279,11 @@ class MainWindow(QMainWindow):
                 max_h = int(available.height())
             else:
                 max_h = max(min_floor, min(max_h, int(available.height())))
-        if not fill_height:
-            # Nothing may be resized past the auto-fit ceiling, including by a
-            # border drag: the page's overflow scrolls, so extra height would
-            # only leave an empty band. A page's own floor still wins. The
-            # catalogue is the one page whose cards (a banner over a long note)
-            # can need more than the fixed ceiling, so it takes the display's.
-            ceiling = MAXIMUM_AUTO_FIT_HEIGHT
-            if stack is not None and stack.currentIndex() == _PAGE_SELECT:
-                ceiling = self._auto_fit_height_ceiling()
-            max_h = max(min_floor, min(max_h, ceiling))
+        if not fill_height and screen is not None:
+            # Auto-fit still opens at the page's own height. The ceiling a
+            # tile or a border drag may reach is the display, so a tall tile
+            # is not refused and then left with a gap.
+            max_h = max(min_floor, int(screen.availableGeometry().height()))
         if (max_w, max_h) != (self.maximumWidth(), self.maximumHeight()):
             self.setMaximumSize(max_w, max_h)
 
@@ -4842,12 +5410,18 @@ class MainWindow(QMainWindow):
         width_hint = getattr(page, "content_width_hint", None)
         if callable(width_hint):
             try:
-                hinted = int(width_hint()) + chrome_w
+                page_min_w = int(width_hint())
             except Exception:
-                hinted = 0
-            if hinted > 0:
+                page_min_w = 0
+            if page_min_w > 0:
+                hinted = page_min_w + chrome_w
                 need_w = max(need_w, hinted)
-                floor_w = hinted
+                if page is not getattr(self, "_select_page", None):
+                    compact_needed = SIDEBAR_COMPACT_WIDTH + page_min_w
+                    if compact_needed >= SIDEBAR_COMPACT_BREAKPOINT:
+                        floor_w = max(floor_w, hinted)
+                    else:
+                        floor_w = max(floor_w, compact_needed)
         solo_settings_card = bool(
             stack.currentIndex() == _PAGE_SETTINGS
             and getattr(self, "_settings_page", None) is not None
@@ -4878,9 +5452,11 @@ class MainWindow(QMainWindow):
         screen = self.screen()
         if screen is not None:
             available = screen.availableGeometry()
-            target_w = min(target_w, int(available.width()), MAXIMUM_WINDOW_WIDTH)
+            # A tile wider than the catalogue's opening width must stay that
+            # wide. Auto-fit still chooses the compact size on its own.
+            target_w = min(target_w, int(available.width()))
             target_h = min(target_h, int(available.height()))
-            floor_w = min(floor_w, int(available.width()), MAXIMUM_WINDOW_WIDTH)
+            floor_w = min(floor_w, int(available.width()))
         if stack.currentIndex() == _PAGE_SETTINGS and not solo_settings_card:
             max_settings_h = min(int(available.height()) - 60, 560) if screen is not None else 560
             target_h = min(target_h, max(DEFAULT_WINDOW_HEIGHT, max_settings_h))
@@ -4895,6 +5471,8 @@ class MainWindow(QMainWindow):
         elif getattr(self, "_onboarding_active", False):
             ceiling = 560
         target_h = max(floor_h, min(target_h, ceiling))
+        if stack.currentIndex() == _PAGE_SELECT and self._select_is_narrow_or_stacked():
+            target_h = min(target_h, max(self.height(), floor_h, MINIMUM_WINDOW_HEIGHT))
         if getattr(self, "_onboarding_active", False):
             target_h = min(target_h, 560)
         if stack.currentIndex() == _PAGE_SELECT and getattr(self, "_select_frame_guard", False):
@@ -4929,7 +5507,7 @@ class MainWindow(QMainWindow):
 
     def _schedule_select_settle(self) -> None:
         """Measure the catalogue once more, after its layout has caught up."""
-        if not self._select_page_on_screen():
+        if not self._select_page_on_screen() or self._select_is_narrow_or_stacked():
             return
         timer = getattr(self, "_select_settle_timer", None)
         if timer is None:
@@ -4951,7 +5529,7 @@ class MainWindow(QMainWindow):
         release card (Install, "See more") were left below the edge. Measure
         here, once the layout has run, and grow only if the page really needs it.
         """
-        if not self._select_page_on_screen():
+        if not self._select_page_on_screen() or self._select_is_narrow_or_stacked():
             return
         page = self._select_page
         if (
@@ -4987,7 +5565,7 @@ class MainWindow(QMainWindow):
         the frame by a bar's range on every pass. Only the page's own scroll
         area says the window is too short for what it holds.
         """
-        if not self._select_page_on_screen():
+        if not self._select_page_on_screen() or self._select_is_narrow_or_stacked():
             return
         area = getattr(self._select_page, "_scroll", None)
         if area is None or self.isMinimized() or self.isMaximized() or self.isFullScreen():
@@ -5393,8 +5971,8 @@ class MainWindow(QMainWindow):
             max_w, max_h = MAXIMUM_WINDOW_WIDTH, self._auto_fit_height_ceiling()
             if screen is not None:
                 available = screen.availableGeometry()
-                max_w = min(max_w, int(available.width()))
-                max_h = min(max_h, int(available.height()))
+                max_w = int(available.width())
+                max_h = int(available.height())
             self.setMaximumSize(max_w, max_h)
             width = max(int(frame[0]), self._minimum_window_width())
             # A frame saved while some other page had the window taller than
@@ -5703,6 +6281,7 @@ class MainWindow(QMainWindow):
         nav = getattr(self, "_nav_panel", None)
         if nav is not None:
             nav.update()
+        self._sync_compact_rail_chrome()
         self._drop_stale_focus_frames()
         self._adjust_window_geometry()
 
@@ -5828,6 +6407,7 @@ class MainWindow(QMainWindow):
             )
         from .surfaces import seal_updating_text
         seal_updating_text(title)
+        title.setMinimumWidth(0)
         title.updateGeometry()
         title_host = getattr(self, "_title_container", None)
         if title_host is not None:
@@ -5882,11 +6462,9 @@ class MainWindow(QMainWindow):
             # back if the run they are entering is cancelled: once the install
             # card has taken the window, measuring the catalogue describes the
             # squeezed page rather than the one it was.
-            hold = getattr(self, "_select_size_hold", None)
-            if hold is not None:
-                self._pre_install_frame = (int(hold[0].width()), int(hold[0].height()))
-            else:
-                self._pre_install_frame = (self.width(), self.height())
+            # The catalogue is resizable now, so the frame to give back is the
+            # one on screen, not the floor stored when the page was fitted.
+            self._pre_install_frame = (self.width(), self.height())
         # Settings and Select Software are closed while a run owns the window:
         # the user finishes, fails or cancels the install on its card first.
         # The guard runs before anything else so a blocked call can never
@@ -5912,7 +6490,15 @@ class MainWindow(QMainWindow):
         if page_idx == _PAGE_NOTICES and not getattr(self, "_notices_available", False):
             self._highlight_nav(self._stack.currentIndex(), self._install_run_active())
             return
-        self._stack.setCurrentIndex(page_idx)
+        if previous_page != page_idx and not self._install_run_active():
+            try:
+                from .motion import crossfade_stacked_widget
+
+                crossfade_stacked_widget(self._stack, page_idx)
+            except Exception:
+                self._stack.setCurrentIndex(page_idx)
+        else:
+            self._stack.setCurrentIndex(page_idx)
         if page_idx == _PAGE_SELECT:
             QTimer.singleShot(0, self._reload_refreshed_releases)
             # Entering the catalogue always re-measures it. A taller frame from
@@ -5974,6 +6560,7 @@ class MainWindow(QMainWindow):
 
         # Update header page title in the unified title bar
         self._update_header_title()
+        self._sync_nav_segment_pill()
 
         self._adjust_window_geometry()
         QTimer.singleShot(0, self._verify_native_chrome)
@@ -12120,6 +12707,8 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_brand_label"):
             self._brand_label.setText(get_brand_name())
         self.setWindowTitle(f"{get_app_name()} v{APP_VERSION}")
+        if hasattr(self, "_nav_pill") and self._nav_pill is not None:
+            self._nav_pill.refresh_theme()
         self._update_author_label()
         for key, (btn, _idx) in self._nav_buttons.items():
             btn.setText(tr(key))
@@ -12145,6 +12734,17 @@ class MainWindow(QMainWindow):
             self._install_output_btn.setText(tr("nav_install_output"))
         if hasattr(self, "_lang_label"):
             self._lang_label.setText(tr("nav_language"))
+        if hasattr(self, "_credits_btn") and self._credits_btn is not None:
+            self._credits_btn.setText(tr("nav_credits"))
+            self._credits_btn.setToolTip(tr("nav_credits"))
+            self._credits_btn.setAccessibleName(tr("nav_credits"))
+        if hasattr(self, "_nav_pill") and self._nav_pill is not None:
+            self._nav_pill.retranslate()
+        if hasattr(self, "_about_action") and self._about_action is not None:
+            about_text = tr("menu_about_app")
+            if not about_text or about_text == "menu_about_app":
+                about_text = f"About {get_app_name()}"
+            self._about_action.setText(about_text)
         if hasattr(self, "_select_page"):
             self._select_page.retranslate()
             self._update_header_title()
@@ -13112,11 +13712,15 @@ class MainWindow(QMainWindow):
             for item in process_guard.end_install_session(reason="app closed"):
                 logger.info("Stopped leftover %s (pid %s) on close", item.get("tool"), item.get("pid"))
 
-        if hasattr(self, "_theme_watcher") and self._theme_watcher:
+        watcher = getattr(self, "_theme_watcher", None)
+        if watcher is not None:
             try:
-                self._theme_watcher.stop()
+                watcher.stop()
             except Exception:
                 pass
+            if app is not None and getattr(app, "_theme_watcher", None) is watcher:
+                app._theme_watcher = None
+        self._theme_watcher = None
         service = getattr(self, "_theme_sync_service", None)
         if service is not None:
             try:
@@ -13137,6 +13741,21 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
 
+        if app is not None:
+            try:
+                app.removeEventFilter(self)
+            except Exception:
+                pass
+            if getattr(app, "_notification_click_handler", None) == getattr(
+                self, "_on_notification_clicked", None
+            ):
+                app._notification_click_handler = None
+        try:
+            from ..notice_service import NoticeService
+
+            NoticeService.instance().notices_ready.disconnect(self._notices_slot)
+        except Exception:
+            pass
         self._closing_accepted = True
         super().closeEvent(event)
         self._schedule_app_quit()
@@ -13281,6 +13900,11 @@ class MainWindow(QMainWindow):
 
         app = QApplication.instance()
         self._cancel_idle_shed()
+        if app is not None:
+            try:
+                app.removeEventFilter(self)
+            except Exception:
+                pass
         timer = getattr(self, "_background_update_timer", None)
         if timer is not None:
             timer.stop()
@@ -13460,7 +14084,8 @@ class MainWindow(QMainWindow):
             )
 
             apply_windows_dark_titlebar(self, is_dark())
-            apply_glass(self)
+            apply_windows_acrylic(self, dark=is_dark())
+            apply_glass(self, sidebar_only=True)
             configure_traffic_lights(self, x_offset=18)
         except Exception:
             logger.debug("Host chrome could not be applied", exc_info=True)

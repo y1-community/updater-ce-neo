@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 
 from ..i18n import tr
 from .widgets import Card, InfoRow, InstallProgress
-from .dark import T, page_top_margin
+from .dark import T, page_margins
 
 
 class RetryPage(QWidget):
@@ -25,7 +25,7 @@ class RetryPage(QWidget):
     def _build_ui(self):
         t = T()
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, page_top_margin(), 24, 20)
+        layout.setContentsMargins(*page_margins())
         layout.setSpacing(14)
 
         self._title = QLabel(tr("retry_title"))
@@ -59,6 +59,8 @@ class RetryPage(QWidget):
 
         self._step_label = QLabel("")
         self._step_label.setAlignment(Qt.AlignCenter)
+        self._step_label.setWordWrap(True)
+        self._step_label.setMinimumWidth(0)
         self._step_label.setProperty("cssClass", "field-label")
         layout.addWidget(self._step_label)
         layout.addStretch()

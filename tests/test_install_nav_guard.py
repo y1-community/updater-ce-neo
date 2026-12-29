@@ -9,6 +9,7 @@ cancelled from the install card's own stop control.
 
 import os
 import sys
+import time
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -69,6 +70,22 @@ def _spy_cancels(win):
 def _settle(app, win, rounds: int = 8) -> None:
     """Let the deferred fits and the short size animations they start finish."""
     for _ in range(rounds):
+        app.processEvents()
+        anim = getattr(win, "_size_anim", None)
+        if anim is not None:
+            try:
+                anim.setCurrentTime(10_000)
+            except RuntimeError:
+                pass
+        app.processEvents()
+    # The catalogue measures again after its layout catches up. That pass is
+    # what clears a few pixels of overflow the first fit can leave behind.
+    timer = getattr(win, "_select_settle_timer", None)
+    if timer is not None and timer.isActive():
+        deadline = time.time() + 0.4
+        while timer.isActive() and time.time() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
         app.processEvents()
         anim = getattr(win, "_size_anim", None)
         if anim is not None:

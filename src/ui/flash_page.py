@@ -33,6 +33,8 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSpacerItem,
     QStackedWidget,
+    QStyle,
+    QStyleOptionFocusRect,
     QVBoxLayout,
     QWidget,
 )
@@ -136,6 +138,13 @@ def _styled_prompt_links(html: str) -> str:
     )
 
 
+def _placeholder_css_color() -> str:
+    from .dark import theme_placeholder_text_color
+
+    c = theme_placeholder_text_color()
+    return c.name(QColor.NameFormat.HexArgb) if c.alpha() < 255 else c.name()
+
+
 def _hint_text_link(href: str, text: str) -> str:
     """An action written into hint copy, dimmer than it and underlined.
 
@@ -144,10 +153,8 @@ def _hint_text_link(href: str, text: str) -> str:
     an affordance painted in the sentence's own colour and weight reads as the
     last words of the sentence.
     """
-    from .dark import theme_placeholder_text_color
-
     try:
-        colour = theme_placeholder_text_color().name()
+        colour = _placeholder_css_color()
     except Exception:
         colour = ""
     style = "text-decoration: underline; border: none; background: transparent;"
@@ -306,7 +313,7 @@ class _FitLabel(_StatusLabel):
         self._refresh_mode()
 
     def set_column_width(self, width: int) -> None:
-        target_w = max(160, int(width))
+        target_w = max(140, min(int(width), 380))
         if getattr(self, "_wrap_width", None) == target_w:
             return
         self._wrap_width = target_w
@@ -760,7 +767,15 @@ class _CardHead(QWidget):
         # has to grow steps over instead of sliding: the sentence the chips are
         # moving aside for is never re-wrapped on the way.
         growing = maximum > start and not restore_unlimited
-        if start <= 0 or growing or abs(start - maximum) <= 2 or not self.isVisible():
+        from .widgets import prefers_reduced_motion
+
+        if (
+            prefers_reduced_motion()
+            or start <= 0
+            or growing
+            or abs(start - maximum) <= 2
+            or not self.isVisible()
+        ):
             self.identity.setMaximumWidth(_UNLIMITED_WIDTH if restore_unlimited else maximum)
             self.identity.updateGeometry()
             return
@@ -1888,6 +1903,161 @@ class _PaperclipHintHost(QWidget):
         return QSize(w, self.heightForWidth(w))
 
 
+class _DoneLinkLabel(QLabel):
+    """Conversational answer pill with keyboard focus parity alongside Next."""
+
+    def __init__(self, text="", parent=None):
+        super().__init__(text, parent)
+        self._keyboard_focused = False
+        self._hovered = False
+        self._pressed = False
+        self._activate_cb = None
+        TabFocusManager.ensure_installed()
+        self.setAttribute(Qt.WidgetAttribute.WA_MacShowFocusRect, False)
+        self.setTextFormat(Qt.TextFormat.RichText)
+        self.setTextInteractionFlags(
+            Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
+        )
+        self.setOpenExternalLinks(False)
+        self.setWordWrap(True)
+        self.setContentsMargins(12, 5, 12, 5)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+    def set_activate_callback(self, cb) -> None:
+        self._activate_cb = cb
+
+    def dismiss_keyboard_focus(self) -> None:
+        self._keyboard_focused = False
+        self.update()
+
+    def focusInEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        reason = event.reason()
+        if (
+            self.isEnabled()
+            and TabFocusManager.is_tab_active()
+            and reason
+            in (
+                Qt.FocusReason.TabFocusReason,
+                Qt.FocusReason.BacktabFocusReason,
+                Qt.FocusReason.ShortcutFocusReason,
+            )
+        ):
+            self._keyboard_focused = True
+            TabFocusManager.register_focused_widget(self)
+        else:
+            self._keyboard_focused = False
+            TabFocusManager.unregister_focused_widget(self)
+            if reason == Qt.FocusReason.MouseFocusReason:
+                self.clearFocus()
+        self.update()
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        self._keyboard_focused = False
+        TabFocusManager.unregister_focused_widget(self)
+        self.update()
+        super().focusOutEvent(event)
+
+    def enterEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        self._hovered = True
+        if self._keyboard_focused:
+            self._keyboard_focused = False
+            TabFocusManager.unregister_focused_widget(self)
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        self._hovered = False
+        self._pressed = False
+        self.update()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        if self.isEnabled() and event.button() == Qt.MouseButton.LeftButton:
+            self._pressed = True
+            self.update()
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        was_pressed = self._pressed
+        self._pressed = False
+        if self._keyboard_focused:
+            self._keyboard_focused = False
+            TabFocusManager.dismiss_all()
+        self.update()
+        super().mouseReleaseEvent(event)
+        if (
+            was_pressed
+            and self.isEnabled()
+            and event.button() == Qt.MouseButton.LeftButton
+            and self.rect().contains(event.position().toPoint())
+            and callable(self._activate_cb)
+        ):
+            self._activate_cb()
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        if self.isEnabled() and event.key() in (
+            Qt.Key.Key_Return,
+            Qt.Key.Key_Enter,
+            Qt.Key.Key_Space,
+        ):
+            if callable(self._activate_cb):
+                self._activate_cb()
+            else:
+                self.linkActivated.emit("#done")
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        if self.text().strip():
+            from PySide6.QtCore import QRectF
+            from PySide6.QtGui import QPainterPath
+
+            dark = self.palette().color(QPalette.ColorRole.Window).lightness() < 140
+            if not self.isEnabled():
+                fill = QColor(255, 255, 255, 10 if dark else 0) if dark else QColor(0, 0, 0, 8)
+                edge = QColor(255, 255, 255, 26) if dark else QColor(0, 0, 0, 22)
+            elif self._pressed:
+                fill = QColor(255, 255, 255, 38) if dark else QColor(0, 0, 0, 24)
+                edge = QColor(255, 255, 255, 76) if dark else QColor(0, 0, 0, 56)
+            elif self._hovered:
+                fill = QColor(255, 255, 255, 26) if dark else QColor(0, 0, 0, 14)
+                edge = QColor(255, 255, 255, 62) if dark else QColor(0, 0, 0, 44)
+            else:
+                fill = QColor(255, 255, 255, 16) if dark else QColor(0, 0, 0, 8)
+                edge = QColor(255, 255, 255, 44) if dark else QColor(0, 0, 0, 32)
+            painter = QPainter(self)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+            radius = min(rect.height() / 2.0, 14.0)
+            path = QPainterPath()
+            path.addRoundedRect(rect, radius, radius)
+            painter.fillPath(path, fill)
+            painter.setPen(QPen(edge, 1.0))
+            painter.drawPath(path)
+            painter.end()
+        super().paintEvent(event)
+        if (
+            not self.isEnabled()
+            or not self.hasFocus()
+            or not self._keyboard_focused
+            or not TabFocusManager.is_tab_active()
+        ):
+            return
+        opt = QStyleOptionFocusRect()
+        opt.initFrom(self)
+        opt.rect = self.rect().adjusted(1, 1, -1, -1)
+        painter = QPainter(self)
+        try:
+            self.style().drawPrimitive(
+                QStyle.PrimitiveElement.PE_FrameFocusRect, opt, painter, self
+            )
+        finally:
+            painter.end()
+
+
 class FlashPage(QWidget):
     # Bumped whenever the card changes stage or structure; MainWindow fits the
     # window to it.
@@ -1898,6 +2068,9 @@ class FlashPage(QWidget):
     # Software back on the player, or open Select Software to browse instead.
     install_original_requested = Signal()
     browse_software_requested = Signal()
+    # (back_enabled, back_visible, next_enabled, next_visible) for the
+    # Finder/Settings-style segmented < | > control in MainWindow's titlebar.
+    nav_controls_changed = Signal(bool, bool, bool, bool)
 
     def __init__(self, parent=None, journey=None):
         super().__init__(parent)
@@ -2115,7 +2288,9 @@ class FlashPage(QWidget):
         # The prompt's own line carries the tip's How? link as its last words.
         self._wait_question_label.setTextInteractionFlags(
             Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
         )
+        self._wait_question_label.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self._wait_question_label.setOpenExternalLinks(False)
         self._wait_question_label.linkActivated.connect(lambda href: self._on_paperclip_help(href))
         _style_card_heading(self._wait_question_label)
@@ -2153,6 +2328,15 @@ class FlashPage(QWidget):
         )
         self._wait_prompt_label.setWordWrap(True)
         copy.addWidget(self._wait_prompt_label)
+        # Same action as the round Next chip, written out, on the cards that
+        # ask the reader to confirm the player before the run continues.
+        self._wait_done_link = _DoneLinkLabel("")
+        self._wait_done_link.setMinimumWidth(0)
+        self._wait_done_link.set_activate_callback(self._on_done_link)
+        self._wait_done_link.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._wait_done_link.linkActivated.connect(self._on_done_link)
+        self._wait_done_link.setVisible(False)
+        copy.addWidget(self._wait_done_link, 0, Qt.AlignmentFlag.AlignLeft)
 
         # "Keep my data": a tick on the connect / power-off card, off
         # unless the user asks for it. The state is read when Next is pressed,
@@ -2170,7 +2354,11 @@ class FlashPage(QWidget):
         self._keep_data_cb.setVisible(False)
         copy.addWidget(self._keep_data_cb)
         self._keep_data_choice = QComboBox()
-        self._keep_data_choice.setMinimumWidth(200)
+        self._keep_data_choice.setMinimumWidth(0)
+        self._keep_data_choice.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self._keep_data_choice.setMinimumContentsLength(8)
         self._keep_data_choice.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
         )
@@ -2202,9 +2390,9 @@ class FlashPage(QWidget):
         self._keep_data_warning.setTextFormat(Qt.TextFormat.RichText)
         self._keep_data_warning.setTextInteractionFlags(
             Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
         )
-        self._keep_data_warning.setOpenExternalLinks(False)
-        self._keep_data_warning.linkActivated.connect(self._on_keep_data_warning_got_it)
+        self._keep_data_warning.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self._keep_data_warning.setVisible(False)
         copy.addWidget(self._keep_data_warning)
         # "If you continue without this…" waits behind a link: it is a
@@ -2215,7 +2403,9 @@ class FlashPage(QWidget):
         self._keep_data_help_link.setTextFormat(Qt.TextFormat.RichText)
         self._keep_data_help_link.setTextInteractionFlags(
             Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
         )
+        self._keep_data_help_link.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self._keep_data_help_link.setOpenExternalLinks(False)
         self._keep_data_help_link.setCursor(Qt.CursorShape.PointingHandCursor)
         self._keep_data_help_link.linkActivated.connect(self._on_keep_data_help)
@@ -2250,7 +2440,9 @@ class FlashPage(QWidget):
         self._keep_data_microsd_note.setTextFormat(Qt.TextFormat.RichText)
         self._keep_data_microsd_note.setTextInteractionFlags(
             Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
         )
+        self._keep_data_microsd_note.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self._keep_data_microsd_note.setOpenExternalLinks(False)
         self._keep_data_microsd_note.linkActivated.connect(self._on_microsd_got_it)
         self._keep_data_microsd_note.setVisible(False)
@@ -2316,7 +2508,9 @@ class FlashPage(QWidget):
         self._paperclip_hint.setTextFormat(Qt.TextFormat.RichText)
         self._paperclip_hint.setTextInteractionFlags(
             Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
         )
+        self._paperclip_hint.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self._paperclip_hint.setOpenExternalLinks(False)
         self._paperclip_hint.setCursor(Qt.CursorShape.PointingHandCursor)
         self._paperclip_hint.linkActivated.connect(self._on_paperclip_got_it)
@@ -2459,6 +2653,11 @@ class FlashPage(QWidget):
         # and donations are off: the globe chip and this sentence open them.
         self._post_install_hint = QLabel(self._post_install_hint_html())
         self._post_install_hint.setTextFormat(Qt.TextFormat.RichText)
+        self._post_install_hint.setTextInteractionFlags(
+            Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
+        )
+        self._post_install_hint.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self._post_install_hint.setWordWrap(True)
         self._post_install_hint.setProperty("cssClass", "dimmed")
         self._post_install_hint.setVisible(False)
@@ -2535,7 +2734,11 @@ class FlashPage(QWidget):
             _themed_link("recover", tr("rockbox_recover_troubleshoot"))
         )
         self._theme_recover_link.setTextFormat(Qt.TextFormat.RichText)
-        self._theme_recover_link.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse)
+        self._theme_recover_link.setTextInteractionFlags(
+            Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
+        )
+        self._theme_recover_link.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self._theme_recover_link.setOpenExternalLinks(False)
         self._theme_recover_link.linkActivated.connect(self._on_theme_recover_clicked)
         fallback_box.addWidget(self._theme_recover_link)
@@ -3396,6 +3599,7 @@ class FlashPage(QWidget):
             self._wait_cancel_btn.setVisible(True)
         if hasattr(self, "_wait_mode_hint"):
             self._wait_mode_hint.setVisible(False)
+        self._sync_done_link()
         self._apply_stop_hold()
 
     def show_entering_password(self) -> None:
@@ -3534,6 +3738,7 @@ class FlashPage(QWidget):
             self._wait_cancel_btn.setVisible(True)
         if hasattr(self, "_wait_mode_hint"):
             self._wait_mode_hint.setVisible(False)
+        self._sync_done_link()
         self._apply_stop_hold()
         self.view_generation = getattr(self, "view_generation", 0) + 1
         self._notify_geometry_change()
@@ -3674,6 +3879,7 @@ class FlashPage(QWidget):
         if self._wait_progress_bar.maximum() == 0 and self._wait_progress_bar.minimum() == 0:
             self._set_determinate(self._wait_progress_bar, 0)
         self._sync_wait_band_page()
+        self._sync_done_link()
         self._apply_stop_hold()
 
     def _hide_theme_wizard_chips(self) -> None:
@@ -4204,6 +4410,7 @@ class FlashPage(QWidget):
             self._cancel_btn.setVisible(True)
             self._cancel_btn.setEnabled(True)
         self._update_paperclip_hint()
+        self._sync_done_link()
         self._apply_stop_hold()
         self._update_keep_data_warning()
         self.view_generation = getattr(self, "view_generation", 0) + 1
@@ -5699,6 +5906,7 @@ class FlashPage(QWidget):
         if hasattr(self, "_wait_mode_hint"):
             self._wait_mode_hint.setVisible(False)
         self._update_paperclip_hint()
+        self._sync_done_link()
         self._apply_stop_hold()
         self.view_generation = getattr(self, "view_generation", 0) + 1
         self._notify_geometry_change()
@@ -5730,6 +5938,7 @@ class FlashPage(QWidget):
         if hasattr(self, "_wait_mode_hint"):
             self._wait_mode_hint.setVisible(False)
         self._update_paperclip_hint()
+        self._sync_done_link()
         self._apply_stop_hold()
         self.view_generation = getattr(self, "view_generation", 0) + 1
         self._notify_geometry_change()
@@ -6651,6 +6860,7 @@ class FlashPage(QWidget):
         # Show "Getting ready..." until MTKclient or SP Flash Tool actively searches for the device.
         self._arm_connect_prompt_delay()
         self.set_waiting_device()
+        self._sync_done_link()
         # SP Flash Tool's countdown starts on its "search usb" line (the worker
         # sends the seconds), so it is not started here. MTKClient keeps its own.
         if self._is_mtk_active():
@@ -6668,16 +6878,144 @@ class FlashPage(QWidget):
     def on_power_off_continue(self, cb) -> None:
         self._power_off_continue_cb = cb
 
+    def _on_done_link(self, _href: str = "") -> None:
+        btn = getattr(self, "_wait_continue_btn", None)
+        if btn is not None and btn.isEnabled() and btn.isVisible():
+            self._on_power_off_continue()
+
+    def _sync_done_link(self) -> None:
+        """Show "I have done this." beside Next on the confirmation cards."""
+        link = getattr(self, "_wait_done_link", None)
+        btn = getattr(self, "_wait_continue_btn", None)
+        if link is None or btn is None:
+            return
+        copy = getattr(self, "_wait_copy", "")
+        # isVisible() is false while the page itself is off screen. The link
+        # follows whether Next is offered, which is the button's own hidden flag.
+        # Informational Rockbox 360p-themes warnings and Linux permission prompts
+        # reuse the power_off card copy slot, do not confirm a connected or
+        # powered-off player, and must not show this link.
+        informational_prompt = copy == "power_off" and (
+            getattr(self, "_rockbox_themes_prompt", False)
+            or getattr(self, "_permission_prompt", False)
+        )
+        show = (
+            copy in ("connect", "power_off", "usb_disconnected")
+            and not btn.isHidden()
+            and not informational_prompt
+        )
+        link.setVisible(show)
+        if not show:
+            link.setEnabled(False)
+            link.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            if hasattr(link, "dismiss_keyboard_focus"):
+                link.dismiss_keyboard_focus()
+            TabFocusManager.unregister_focused_widget(link)
+            return
+        ready = btn.isEnabled()
+        link.setEnabled(ready)
+        link.setFocusPolicy(
+            Qt.FocusPolicy.StrongFocus if ready else Qt.FocusPolicy.NoFocus
+        )
+        text = tr("flash_i_have_done_this")
+        if ready:
+            link.setText(_themed_link("#done", text, underline=False))
+            link.setCursor(Qt.CursorShape.PointingHandCursor)
+        else:
+            if hasattr(link, "dismiss_keyboard_focus"):
+                link.dismiss_keyboard_focus()
+            TabFocusManager.unregister_focused_widget(link)
+            link.setText(
+                f'<span style="color: {_placeholder_css_color()};">{text}</span>'
+            )
+            link.setCursor(Qt.CursorShape.ArrowCursor)
+        link.setAccessibleName(text)
+        self._emit_nav_controls()
+
+    def _active_nav_buttons(self):
+        """Return (back_btn, next_btn) for the active onboarding/install card."""
+        stack = getattr(self, "_stages", None)
+        current = stack.currentWidget() if stack is not None else None
+        prep = getattr(self, "_prep_card", None)
+        wait = getattr(self, "_wait_card", None)
+        if current is not None and current is prep:
+            return getattr(self, "_prep_cancel_btn", None), getattr(self, "_prep_next_btn", None)
+        if current is not None and current is wait:
+            return getattr(self, "_wait_cancel_btn", None), getattr(self, "_wait_continue_btn", None)
+        return getattr(self, "_wait_cancel_btn", None), getattr(self, "_wait_continue_btn", None)
+
+    def nav_controls_state(self) -> dict:
+        """Snapshot of Back/Next state for the top-bar segmented pill."""
+        back_btn, next_btn = self._active_nav_buttons()
+        back_vis = bool(back_btn is not None and not back_btn.isHidden())
+        back_en = bool(back_vis and back_btn.isEnabled())
+        next_vis = bool(next_btn is not None and not next_btn.isHidden())
+        next_en = bool(next_vis and next_btn.isEnabled())
+        return {
+            "back_visible": back_vis,
+            "back_enabled": back_en,
+            "next_visible": next_vis,
+            "next_enabled": next_en,
+            "back_tooltip": (back_btn.toolTip() if back_btn is not None and back_btn.toolTip() else tr("nav_back_tooltip")),
+            "next_tooltip": (next_btn.toolTip() if next_btn is not None and next_btn.toolTip() else tr("nav_next_tooltip")),
+        }
+
+    def _emit_nav_controls(self) -> None:
+        state = self.nav_controls_state()
+        self.nav_controls_changed.emit(
+            state["back_enabled"],
+            state["back_visible"],
+            state["next_enabled"],
+            state["next_visible"],
+        )
+
+    def trigger_back(self) -> bool:
+        """Trigger the active card's Back/Cancel action from chrome."""
+        back_btn, _ = self._active_nav_buttons()
+        if back_btn is not None and not back_btn.isHidden() and back_btn.isEnabled():
+            back_btn.click()
+            return True
+        return False
+
+    def trigger_next(self) -> bool:
+        """Trigger the active card's Next/Continue action from chrome."""
+        _, next_btn = self._active_nav_buttons()
+        if next_btn is not None and not next_btn.isHidden() and next_btn.isEnabled():
+            next_btn.click()
+            return True
+        return False
+
+    def _run_manual_step_breather(self, on_done) -> None:
+        """Give manual onboarding steps a calm settling breather (instant offscreen/reduced)."""
+        from . import motion
+
+        breather = getattr(motion, "run_step_breather", None)
+        slide = getattr(motion, "slide_crossfade_widget", None)
+
+        def _advance() -> None:
+            on_done()
+            if callable(slide):
+                stack = getattr(self, "_stages", None)
+                current = stack.currentWidget() if stack is not None else None
+                if current is not None:
+                    slide(stack, current, direction=1, duration_ms=220)
+
+        if callable(breather):
+            breather(_advance, duration_ms=380, owner=self)
+        else:
+            _advance()
+
     def _on_power_off_continue(self) -> None:
         if getattr(self, "_theme_device_prompt_active", False):
             choice = self.keep_data_confirm_choice()
             cb = getattr(self, "_theme_device_prompt_continue_cb", None)
             self.clear_rockbox_theme_device_prompt()
             if callable(cb):
-                cb(choice)
+                self._run_manual_step_breather(lambda: cb(choice))
             return
         if callable(self._power_off_continue_cb):
-            self._power_off_continue_cb()
+            cb = self._power_off_continue_cb
+            self._run_manual_step_breather(cb)
 
     def set_method(self, method):
         """Record the install method chosen in Settings for this run."""
@@ -6914,9 +7252,7 @@ class FlashPage(QWidget):
             # setting cannot be kept because a portable run stores nothing.
             from html import escape
 
-            from .dark import theme_placeholder_text_color
-
-            muted = theme_placeholder_text_color().name()
+            muted = _placeholder_css_color()
             color = f"color:{muted}; "
             return (
                 f'<a href="portable-dont-ask" style="{color}text-decoration:none;">'
@@ -7995,6 +8331,7 @@ class FlashPage(QWidget):
         self._conn_value_key = "flash_conn_waiting"
         self._conn_row.set_value(tr("flash_conn_waiting"))
         self._set_determinate(self._wait_progress_bar, 0)
+        self._sync_done_link()
 
     def set_searching(self):
         self._wait_banner.set_type("info")
@@ -8478,6 +8815,8 @@ class FlashPage(QWidget):
             self._wait_prompt_label.setText(tr("install_linux_entering_password"))
         elif hasattr(self, "_wait_prompt_label") and copy in ("connect", ""):
             self._wait_prompt_label.setText(self._connect_prompt_text())
+        if hasattr(self, "_wait_done_link"):
+            self._sync_done_link()
         elif hasattr(self, "_wait_prompt_label") and copy == "stage" and self._step_key:
             self._wait_prompt_label.setText(tr(self._step_key))
         if hasattr(self, "_wait_mode_hint"):
@@ -8631,6 +8970,8 @@ class FlashPage(QWidget):
         from .dark import install_progress_readability
 
         self._refresh_copy_theme()
+        if hasattr(self, "_wait_done_link"):
+            self._sync_done_link()
         # The completion hints bake the link colour into their markup, so they
         # are rebuilt with the palette: a hint built before the theme applied
         # kept a black link on the dark card, which read as missing text.
@@ -8788,7 +9129,12 @@ class FlashPage(QWidget):
                 + 24
             )
             width = max(width, buttons)
-        return width
+        page_w = int(self.width())
+        if page_w > 0:
+            avail = max(140, page_w - install_horizontal_chrome(0))
+            if page_w < 470:
+                width = min(width, avail)
+        return min(width, 380)
 
     def _status_row_reserve(self) -> int:
         """Pixels the round next-step chip takes out of the status line.
@@ -9108,9 +9454,9 @@ class FlashPage(QWidget):
         chips = int(actions.sizeHint().width()) if actions is not None else 0
         if total > 0:
             available = total - _CARD_ICON_PX - _CARD_HEAD_GAP * 3 - chips - 2
-            width = min(one_line, max(120, available))
+            width = min(one_line, max(120, min(380, available)))
         else:
-            width = one_line
+            width = min(one_line, max(120, min(380, self.text_column_width())))
         width = max(1, int(width))
         flags = int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap)
         rect = metrics.boundingRect(0, 0, width, 10000, flags, text)
@@ -9128,6 +9474,8 @@ class FlashPage(QWidget):
 
     def resizeEvent(self, event):  # noqa: N802 (Qt naming)
         super().resizeEvent(event)
+        if self.width() > 0:
+            self.sync_text_fit()
         if getattr(self, "_stop_open", False):
             self._fit_stop_question()
 

@@ -139,7 +139,8 @@ class StepIndicator(QWidget):
         for _ in range(6):
             lbl = QLabel()
             lbl.setAlignment(Qt.AlignCenter)
-            lbl.setMinimumWidth(68)
+            lbl.setMinimumWidth(0)
+            lbl.setWordWrap(True)
             layout.addWidget(lbl, 1)
             self._labels.append(lbl)
         self.setFixedHeight(34)
@@ -178,6 +179,8 @@ class InfoRow(QWidget):
         self._value = QLabel()
         self._value.setProperty("cssClass", "infoValue")
         self._value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self._value.setWordWrap(True)
+        self._value.setMinimumWidth(0)
         self._value.setTextInteractionFlags(Qt.TextSelectableByMouse)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 4)
@@ -219,56 +222,18 @@ def fade_in(widget) -> None:
     """
     if widget is None or prefers_reduced_motion():
         return
-    prev = getattr(widget, "_fade_anim", None)
-    if prev is not None:
-        try:
-            prev.stop()
-        except Exception:
-            pass
-    effect = QGraphicsOpacityEffect(widget)
-    effect.setOpacity(0.0)
-    widget.setGraphicsEffect(effect)
-    anim = QPropertyAnimation(effect, b"opacity", widget)
-    anim.setDuration(PAGE_FADE_MS)
-    anim.setStartValue(0.0)
-    anim.setEndValue(1.0)
-    anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+    from .motion import DURATION_SWAP_MS, fade_in_widget
 
-    def finish():
-        if widget.graphicsEffect() is effect:
-            widget.setGraphicsEffect(None)
-
-    anim.finished.connect(finish)
-    widget._fade_anim = anim
-    anim.start()
+    fade_in_widget(widget, duration_ms=DURATION_SWAP_MS)
 
 
 def prefers_reduced_motion() -> bool:
     """True when the OS, the toolkit, or the test harness wants an instant swap."""
-    if os.environ.get("UPDATER_REDUCE_MOTION") == "1":
-        return True
     if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
         return True
-    if os.environ.get("GTK_ENABLE_ANIMATIONS") == "0":
-        return True
-    if sys.platform == "win32":
-        try:
-            import ctypes
+    from .motion import prefers_reduced_motion as _motion_prefers_reduced
 
-            enabled = ctypes.c_int(1)
-            # SPI_GETCLIENTAREAANIMATION
-            if ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(enabled), 0):
-                return enabled.value == 0
-        except Exception:
-            return False
-    if sys.platform == "darwin":
-        try:
-            from AppKit import NSWorkspace
-
-            return bool(NSWorkspace.sharedWorkspace().accessibilityDisplayShouldReduceMotion())
-        except Exception:
-            return False
-    return False
+    return _motion_prefers_reduced()
 
 
 def layout_gap_closing(widget) -> bool:
@@ -500,21 +465,24 @@ def _layout_widgets(layout):
 
 def _paint_bento_surface(widget: QWidget, event, *, clear: bool = False) -> None:
     """Paint the app's rounded pane, or erase it back to the window surface."""
-    from .surfaces import glass_surfaces_enabled
+    from .surfaces import (
+        card_surface_color,
+        content_material_enabled,
+        content_surface_color,
+        glass_surfaces_enabled,
+    )
 
     glass = glass_surfaces_enabled()
+    content_mat = content_material_enabled()
     painter = QPainter(widget)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     painter.setClipRect(event.rect())
     painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
-    if glass:
-        painter.fillRect(widget.rect(), QColor(0, 0, 0, 0))
-    else:
-        # Erase to the theme's window surface. A widget's own palette can still
-        # hold Qt's native default grey, which showed as a plate on the page.
-        window = QColor(T().bg)
-        window.setAlpha(255)
-        painter.fillRect(widget.rect(), window)
+    # On live macOS tinted content material, corners clear to transparent so
+    # the native AppKit material shows around rounded cards without double-tint.
+    # Otherwise paint the opaque window plate.
+    window = content_surface_color()
+    painter.fillRect(widget.rect(), window)
     painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
     if clear:
         painter.end()
@@ -523,14 +491,12 @@ def _paint_bento_surface(widget: QWidget, event, *, clear: bool = False) -> None
     rect = widget.rect().adjusted(0, 0, -1, -1)
     path = QPainterPath()
     path.addRoundedRect(rect, 8, 8)
-    if glass:
-        from .dark import is_dark
-
-        fill = QColor(255, 255, 255, 18 if is_dark() else 32)
-        edge = QColor(255, 255, 255, 40) if is_dark() else QColor(0, 0, 0, 36)
-    else:
-        fill = QColor(T().bg_card)
-        edge = QColor(T().border)
+    fill = card_surface_color()
+    edge = QColor(T().border)
+    if content_mat:
+        edge.setAlpha(68 if edge.lightness() > 140 else 48)
+    elif glass:
+        edge.setAlpha(90 if edge.lightness() > 140 else 70)
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(fill)
     painter.drawPath(path)
@@ -538,6 +504,16 @@ def _paint_bento_surface(widget: QWidget, event, *, clear: bool = False) -> None
     painter.setPen(QPen(edge))
     painter.drawPath(path)
     painter.end()
+
+
+class _CardTitleLabel(QLabel):
+    """Card heading that wraps cleanly in verbose languages (Breton, German)."""
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt naming)
+        hint = super().minimumSizeHint()
+        if not self.wordWrap():
+            return hint
+        return QSize(min(hint.width(), 180), max(hint.height(), self.fontMetrics().height()))
 
 
 class Card(QFrame):
@@ -562,8 +538,10 @@ class Card(QFrame):
     def setTitle(self, text: str) -> None:
         """Set or update the card title header label."""
         if self._title is None:
-            self._title = QLabel(text)
+            self._title = _CardTitleLabel(text)
             self._title.setProperty("cssClass", "cardTitle")
+            self._title.setWordWrap(True)
+            self._title.setMinimumWidth(0)
             self._outer.insertWidget(0, self._title)
         else:
             self._title.setText(text)
@@ -877,7 +855,8 @@ class UpdateToast(QFrame):
         row.setContentsMargins(14, 6, 8, 6)
         row.setSpacing(8)
         self._label = QLabel("")
-        self._label.setWordWrap(False)
+        self._label.setWordWrap(True)
+        self._label.setMinimumWidth(0)
         self._label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         font = self._label.font()
         font.setPixelSize(13)
@@ -1087,7 +1066,8 @@ class AppUpdateToast(QFrame):
         row.setSpacing(8)
 
         self._label = QLabel("")
-        self._label.setWordWrap(False)
+        self._label.setWordWrap(True)
+        self._label.setMinimumWidth(0)
         self._label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         font = self._label.font()
         font.setPixelSize(13)
@@ -1172,9 +1152,11 @@ class BatteryToast(QFrame):
         row.setContentsMargins(14, 8, 12, 8)
         row.setSpacing(10)
 
-        self._icon = QLabel("🔋", self)
-        self._icon.setStyleSheet("font-size: 14px; background: transparent; border: none;")
+        self._icon = QLabel(self)
+        self._icon.setFixedSize(16, 16)
+        self._icon.setStyleSheet("background: transparent; border: none;")
         row.addWidget(self._icon, 0, Qt.AlignVCenter)
+        self._update_icon()
 
         self._label = QLabel(self._get_battery_text(), self)
         self._label.setWordWrap(True)
@@ -1205,8 +1187,15 @@ class BatteryToast(QFrame):
         _apply_banner_text(self._label)
         self._dismiss_btn.setToolTip(tr("toast_dismiss"))
 
+    def _update_icon(self) -> None:
+        from .dark import T
+        from .icons import get_symbol_icon
+
+        self._icon.setPixmap(get_symbol_icon("battery", 16, color=T().fg).pixmap(16, 16))
+
     def refresh_theme(self) -> None:
         _apply_banner_text(self._label)
+        self._update_icon()
         if hasattr(self, "_dismiss_btn") and hasattr(self._dismiss_btn, "refresh_theme"):
             self._dismiss_btn.refresh_theme()
         self.update()
@@ -1304,7 +1293,8 @@ class ConnectivityToast(QFrame):
         row.setSpacing(10)
 
         self._icon = QLabel("", self)
-        self._icon.setStyleSheet("font-size: 14px; background: transparent; border: none;")
+        self._icon.setFixedSize(16, 16)
+        self._icon.setStyleSheet("background: transparent; border: none;")
         row.addWidget(self._icon, 0, Qt.AlignVCenter)
 
         self._label = QLabel("", self)
@@ -1335,8 +1325,17 @@ class ConnectivityToast(QFrame):
         self._timer.timeout.connect(self._dismiss)
         self.setVisible(False)
 
-    def show_message(self, text: str, *, action_text: str = "", icon: str = "\U0001F310", timeout_ms: int = 9000) -> None:
-        self._icon.setText(icon)
+    def show_message(self, text: str, *, action_text: str = "", icon: str = "", timeout_ms: int = 9000) -> None:
+        from .dark import T
+        from .icons import get_symbol_icon
+
+        self._last_icon_text = icon
+        if icon:
+            self._icon.setPixmap(QPixmap())
+            self._icon.setText(icon)
+        else:
+            self._icon.setText("")
+            self._icon.setPixmap(get_symbol_icon("globe", 16, color=T().fg).pixmap(16, 16))
         self._label.setText(text)
         self._label.setToolTip(text)
         self._action.setVisible(bool(action_text))
@@ -1356,6 +1355,11 @@ class ConnectivityToast(QFrame):
 
     def refresh_theme(self) -> None:
         _apply_banner_text(self._label)
+        if not getattr(self, "_last_icon_text", ""):
+            from .dark import T
+            from .icons import get_symbol_icon
+
+            self._icon.setPixmap(get_symbol_icon("globe", 16, color=T().fg).pixmap(16, 16))
         for btn in (self._action, self._close):
             if hasattr(btn, "refresh_theme"):
                 btn.refresh_theme()
@@ -1523,9 +1527,11 @@ class BackgroundNotificationsToast(QFrame):
         row.setContentsMargins(14, 6, 8, 6)
         row.setSpacing(10)
 
-        self._icon = QLabel("🔔", self)
-        self._icon.setStyleSheet("font-size: 14px; background: transparent; border: none;")
+        self._icon = QLabel(self)
+        self._icon.setFixedSize(16, 16)
+        self._icon.setStyleSheet("background: transparent; border: none;")
         row.addWidget(self._icon, 0, Qt.AlignVCenter)
+        self._update_icon()
 
         self._label = QLabel("", self)
         self._label.setWordWrap(True)
@@ -1572,8 +1578,15 @@ class BackgroundNotificationsToast(QFrame):
         if hasattr(self._close_btn, "retranslate"):
             self._close_btn.retranslate()
 
+    def _update_icon(self) -> None:
+        from .dark import T
+        from .icons import get_symbol_icon
+
+        self._icon.setPixmap(get_symbol_icon("bell", 16, color=T().fg).pixmap(16, 16))
+
     def refresh_theme(self) -> None:
         _apply_banner_text(self._label)
+        self._update_icon()
         if hasattr(self, "_close_btn") and hasattr(self._close_btn, "refresh_theme"):
             self._close_btn.refresh_theme()
         self.update()
@@ -1651,7 +1664,12 @@ class FlowLayout(QLayout):
     def minimumSize(self):  # noqa: N802 (Qt naming)
         size = QSize(0, 0)
         for item in self._items:
-            size = size.expandedTo(item.minimumSize())
+            if item.isEmpty():
+                continue
+            w = item.widget()
+            if w is not None and w.isHidden():
+                continue
+            size = size.expandedTo(w.minimumSizeHint() if w is not None else item.minimumSize())
         margins = self.contentsMargins()
         return size + QSize(
             margins.left() + margins.right(), margins.top() + margins.bottom()
@@ -1667,7 +1685,15 @@ class FlowLayout(QLayout):
         y = area.y()
         line_height = 0
         for item in self._items:
-            hint = item.sizeHint()
+            if item.isEmpty():
+                continue
+            w = item.widget()
+            if w is not None and w.isHidden():
+                continue
+            # Use the widget's full sizeHint rather than QWidgetItem.sizeHint(),
+            # which strips macOS Aqua button layout margins (causing clipped
+            # bottom borders inside FlowLayout rows).
+            hint = w.sizeHint() if w is not None else item.sizeHint()
             next_x = x + hint.width() + self._spacing
             if next_x - self._spacing > area.right() and line_height > 0:
                 x = area.x()
@@ -1675,7 +1701,10 @@ class FlowLayout(QLayout):
                 next_x = x + hint.width() + self._spacing
                 line_height = 0
             if apply:
-                item.setGeometry(QRect(QPoint(x, y), hint))
+                if w is not None:
+                    w.setGeometry(QRect(QPoint(x, y), hint))
+                else:
+                    item.setGeometry(QRect(QPoint(x, y), hint))
             x = next_x
             line_height = max(line_height, hint.height())
         return y + line_height - rect.y() + margins.bottom()

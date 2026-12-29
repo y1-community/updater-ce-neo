@@ -35,14 +35,14 @@ def test_mtkclient_vs_sp_flash_prep_prompt():
     page.set_method("sp")
     page.show_power_off_prompt()
     sp_text = page._wait_prompt_label.text()
-    assert "powered-off and disconnected" in sp_text
+    assert "Power off and disconnect" in sp_text
     assert "Y1" in sp_text
 
     # MTKClient method: unified Disconnect and Power Off flow
     page.set_method("mtk")
     page.show_power_off_prompt()
     mtk_text = page._wait_prompt_label.text()
-    assert "powered-off and disconnected" in mtk_text
+    assert "Power off and disconnect" in mtk_text
     assert "Y1" in mtk_text
 
 
@@ -646,7 +646,7 @@ def test_device_prep_confirmation_before_watch_and_flash(tmp_path):
     assert not started_flash, "Flash must not be started while asking user to prepare device"
     assert stopped_monitor == [True], "Device prep stops the device monitor"
     assert primed_mtk_taken == [True], "Device prep takes any primed MTK session"
-    assert "powered-off and disconnected" in w._flash_page._wait_prompt_label.text()
+    assert "Power off and disconnect" in w._flash_page._wait_prompt_label.text()
     assert "Y2" in w._flash_page._wait_prompt_label.text()
     assert w._flash_page._wait_continue_btn.isVisible()
 

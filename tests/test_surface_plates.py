@@ -180,8 +180,10 @@ def test_select_page_cards_paint_their_own_surface_on_glass(monkeypatch):
             card.render(image)
             # A point in the card's left padding: the rounded pane is there.
             assert image.pixelColor(6, card.height() // 2).alpha() > 0, name
-            # The corner stays clear, so the pane reads as rounded.
-            assert image.pixelColor(0, 0).alpha() == 0, name
+            # The corner is the page plate, so the rounded card still reads.
+            corner = image.pixelColor(0, 0)
+            assert corner.alpha() == 255, name
+            assert corner.name() == T().bg, name
     finally:
         page.close()
 

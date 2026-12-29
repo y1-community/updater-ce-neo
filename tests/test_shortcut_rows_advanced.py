@@ -63,5 +63,5 @@ def test_shortcut_rows_label_each_shortcut_once(settings_page):
     for (sid, kind), switch in page._shortcut_switches.items():
         name_key = "settings_shortcut_updater" if sid == "updater" else "settings_shortcut_sp_flash"
         kind_key = "settings_shortcut_desktop" if kind == "desktop" else "settings_shortcut_menu"
-        assert page.switch_caption(switch) == f"{tr(name_key)} — {tr(kind_key)}"
+        assert page.switch_caption(switch) == f"{tr(name_key)}: {tr(kind_key)}"
         assert switch.property("text") == ""

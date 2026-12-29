@@ -30,7 +30,7 @@ elif [ -x "$HERE/MediaTekInstaller" ]; then
     APP_BIN="$HERE/MediaTekInstaller"
     LIB_DIRS="$HERE/_internal"
 else
-    echo "This folder does not contain the Updater CE executable." >&2
+    echo "This folder does not contain the Innioasis Updater executable." >&2
     exit 1
 fi
 
@@ -95,7 +95,7 @@ for _so in libxcb-cursor.so.0 libxcb-image.so.0 libxcb-render-util.so.0 libxcb-u
     fi
 done
 if [ -n "$_missing" ]; then
-    printf 'Updater CE: this bundle is missing:%s\n' "$_missing" >&2
+    printf 'Innioasis Updater: this bundle is missing:%s\n' "$_missing" >&2
     printf 'Install the Qt XCB helpers, then run it again:\n' >&2
     printf '  Debian/Ubuntu/Mint: sudo apt install libxcb-cursor0 libxcb-image0 libxcb-render-util0 libxcb-util1 libxkbcommon-x11-0\n' >&2
     printf '  Fedora:             sudo dnf install xcb-util-cursor xcb-util-image xcb-util-renderutil xcb-util libxkbcommon-x11\n' >&2
@@ -107,11 +107,11 @@ notify_problem() {
     # One short sentence for the user, the technical report on disk. Every
     # dialog tool here is optional and absent from minimal systems; then the
     # message goes to the terminal (if there is one) and the log.
-    _title="Updater CE could not start normally"
+    _title="Innioasis Updater could not start normally"
     _text="$1
 
 Details: $SELF_CHECK_LOG"
-    echo "Updater CE: $1" >&2
+    echo "Innioasis Updater: $1" >&2
     [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || return 0
     if command -v zenity >/dev/null 2>&1; then
         zenity --error --no-markup --title="$_title" --text="$_text" >/dev/null 2>&1 && return 0
@@ -148,7 +148,7 @@ if [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && [ -z "${INNIOASIS_TUI:-}" ]; the
     case "${1:-}" in
         --tui|--cli|--self-check|--flash-cli|--help|-h|--version) ;;
         *)
-            echo "Updater CE: no graphical session found; starting the terminal interface." >&2
+            echo "Innioasis Updater: no graphical session found; starting the terminal interface." >&2
             echo "  Run with --cli for commands, or --tui for the menu. See --help." >&2
             INNIOASIS_TUI=1
             export INNIOASIS_TUI
@@ -179,7 +179,7 @@ set -e
 if [ ! -e "$RUN_MARKER" ] && [ "$_status" -ne 0 ] && \
    grep -qE 'xcb-cursor0|Could not load the Qt platform plugin|no Qt platform plugin could be initialized' "$RUNTIME_LOG" 2>/dev/null; then
     echo "" >&2
-    echo "Updater CE: Qt could not open a window on this system." >&2
+    echo "Innioasis Updater: Qt could not open a window on this system." >&2
     echo "  Missing: libxcb-cursor0 (Qt 6.5+ needs it to load the xcb plugin)." >&2
     echo "  Debian/Ubuntu/Mint: sudo apt install libxcb-cursor0" >&2
     echo "  Fedora:             sudo dnf install xcb-util-cursor" >&2

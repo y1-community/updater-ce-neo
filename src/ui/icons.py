@@ -169,6 +169,32 @@ _SVG_TEMPLATES = {
         <line x1="2" y1="12" x2="22" y2="12"/>
         <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
     </svg>""",
+    "website": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/>
+        <line x1="2" y1="12" x2="22" y2="12"/>
+        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+    </svg>""",
+    "bug": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="8" y="6" width="8" height="14" rx="4"/>
+        <path d="M19 7l-3 2M5 7l3 2M20 13h-4M4 13h4M19 19l-3-2M5 19l3-2"/>
+        <path d="M12 6V3M9.5 3.5L12 6l2.5-2.5"/>
+    </svg>""",
+    "chat": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+    </svg>""",
+    "author": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/>
+        <circle cx="12" cy="9" r="3"/>
+        <path d="M6.5 18.5a6.5 6.5 0 0 1 11 0"/>
+    </svg>""",
+    "sidebar": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="18" height="16" rx="2"/>
+        <line x1="9" y1="4" x2="9" y2="20"/>
+    </svg>""",
+    "link": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+    </svg>""",
     "diagnostics": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
     </svg>""",
@@ -177,6 +203,12 @@ _SVG_TEMPLATES = {
     "bell": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
         <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+    </svg>""",
+    "battery": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2" y="7" width="16" height="10" rx="2" ry="2"/>
+        <line x1="22" y1="11" x2="22" y2="13"/>
+        <line x1="6" y1="10" x2="6" y2="14"/>
+        <line x1="10" y1="10" x2="10" y2="14"/>
     </svg>""",
     # Information and warning marks for notices and status copy. They are
     # native symbols, not emoji: the same glyph the OS uses in its own alerts.
@@ -249,9 +281,16 @@ _SF_SYMBOL_MAP = {
     "translate": "globe",
     "globe": "globe",
     "www": "globe",
+    "website": "globe",
+    "bug": ("ladybug", "ant"),
+    "chat": ("bubble.left.and.bubble.right", "message"),
+    "author": ("person.circle", "person.crop.circle", "person"),
+    "sidebar": "sidebar.left",
+    "link": "link",
     "palette": "paintpalette",
     "diagnostics": "waveform.path.ecg",
     "bell": "bell",
+    "battery": "battery.100",
     "info": "info.circle.fill",
     "warning": "exclamationmark.triangle.fill",
     "update": "arrow.triangle.2.circlepath",
@@ -279,9 +318,17 @@ _SEGOE_SYMBOL_MAP = {
     "translate": 0xE774,   # Globe
     "globe": 0xE774,       # Globe
     "www": 0xE774,         # Globe
+    "website": 0xE774,     # Globe
+    "bug": 0xEBE8,         # Bug
+    "chat": 0xE8F2,        # ChatBubbles
+    "author": 0xE77B,      # Contact
+    "sidebar": 0xE8A0,     # OpenPane
+    "link": 0xE71B,        # Link
+    "circle": 0xEA3A,      # RadioBtnOff
     "palette": 0xE790,     # Color / Paint Palette
     "diagnostics": 0xEC7A, # Diagnostic
     "bell": 0xEA8F,        # Ringer
+    "battery": 0xE83F,     # Battery10
     "update": 0xE72C,      # Refresh
     "support": 0xEB51,     # Heart
     "tools": 0xE756,       # Repair
@@ -320,14 +367,30 @@ _FREEDESKTOP_MAP = {
         "settings-configure",
     ],
     "translate": ["preferences-desktop-locale-symbolic", "preferences-desktop-locale", "locale-symbolic", "locale"],
-    "globe": ["applications-internet", "web-browser", "network-workgroup"],
-    "www": ["applications-internet", "web-browser", "network-workgroup"],
+    "globe": ["globe-symbolic", "web-browser-symbolic", "internet-web-browser-symbolic", "network-workgroup-symbolic"],
+    "www": ["globe-symbolic", "web-browser-symbolic", "internet-web-browser-symbolic", "network-workgroup-symbolic"],
+    "website": ["globe-symbolic", "web-browser-symbolic", "internet-web-browser-symbolic", "network-workgroup-symbolic"],
+    "bug": ["tools-report-bug-symbolic", "bug-symbolic", "dialog-warning-symbolic"],
+    "chat": ["user-available-symbolic", "chat-message-new-symbolic", "chat-symbolic", "mail-message-new-symbolic"],
+    "author": ["avatar-default-symbolic", "system-users-symbolic", "contact-new-symbolic"],
+    "sidebar": ["view-sidebar-symbolic", "sidebar-show-symbolic", "sidebar-collapse-symbolic"],
+    "link": ["insert-link-symbolic", "link-symbolic"],
+    "circle": ["radio-symbolic", "circle-symbolic"],
+    "chevron.left": ["pan-start-symbolic", "go-previous-symbolic"],
+    "chevron.right": ["pan-end-symbolic", "go-next-symbolic"],
+    "chevron.down": ["pan-down-symbolic", "go-down-symbolic"],
+    "chevron.up": ["pan-up-symbolic", "go-up-symbolic"],
     "palette": ["applications-graphics-symbolic", "preferences-desktop-theme-symbolic", "color-management"],
     "diagnostics": ["utilities-system-monitor-symbolic"],
     "bell": [
         "preferences-system-notifications-symbolic",
         "notification-active-symbolic",
         "dialog-information",
+    ],
+    "battery": [
+        "battery-full-symbolic",
+        "battery-good-symbolic",
+        "battery-symbolic",
     ],
     "info": ["dialog-information-symbolic", "dialog-information"],
     "warning": ["dialog-warning-symbolic", "dialog-warning"],
@@ -460,14 +523,53 @@ def _detect_segoe_font() -> Optional[str]:
     return None
 
 
+def _active_dpr() -> float:
+    """Return current screen device pixel ratio (minimum 2.0 on macOS)."""
+    try:
+        from PySide6.QtWidgets import QApplication
+
+        app = QApplication.instance()
+        if app is not None:
+            screen = app.primaryScreen()
+            if screen is not None:
+                dpr = float(screen.devicePixelRatio())
+                return max(2.0, dpr) if IS_MAC else max(1.0, dpr)
+    except Exception:
+        pass
+    return 2.0 if IS_MAC else 1.0
+
+
+def os_symbol_backend() -> str:
+    """Return the active native icon backend name for this platform."""
+    if IS_MAC:
+        try:
+            from AppKit import NSImage
+
+            if hasattr(NSImage, "imageWithSystemSymbolName_accessibilityDescription_"):
+                return "sf-symbols"
+        except Exception:
+            pass
+        return "svg"
+    if IS_WINDOWS:
+        return "segoe" if _detect_segoe_font() else "svg"
+    try:
+        if QIcon.themeName():
+            return "xdg"
+    except Exception:
+        pass
+    return "svg"
+
+
 def _sf_symbol_names(symbol_name: str) -> tuple[str, ...]:
     if symbol_name == "help":
         return _SF_HELP_SYMBOLS
     mapped = _SF_SYMBOL_MAP.get(symbol_name)
+    if isinstance(mapped, tuple):
+        return mapped
     return (mapped,) if mapped else ()
 
 
-_SF_SYMBOL_CACHE: dict[tuple[str, int, str], Optional[QPixmap]] = {}
+_SF_SYMBOL_CACHE: dict[tuple[str, int, str, float], Optional[QPixmap]] = {}
 _SYMBOL_PIXMAP_CACHE: dict[tuple, QPixmap] = {}
 _SYMBOL_ICON_CACHE: dict[tuple, QIcon] = {}
 _SYMBOL_DATA_URI_CACHE: dict[tuple, str] = {}
@@ -481,34 +583,91 @@ def clear_icon_cache() -> None:
     _SYMBOL_DATA_URI_CACHE.clear()
 
 
-def _load_sf_symbol(sf_name: str, size: int, color: str) -> Optional[QPixmap]:
-    """One SF Symbol by system name. ``info.circle.fill`` is the information badge."""
-    cache_key = (sf_name, int(size), str(color))
+def _load_sf_symbol(sf_name: str, size: int, color: str, dpr: Optional[float] = None) -> Optional[QPixmap]:
+    """Load one SF Symbol by system name at crisp HiDPI resolution.
+
+    Uses ``NSFontWeightMedium`` (0.23) rather than UIKit's enum integer 5, and
+    draws via ``NSBitmapImageRep`` so 1x/2x/3x displays stay sharp without
+    intermediate TIFF rescaling.
+    """
+    render_dpr = round(max(2.0, float(dpr if dpr is not None else _active_dpr())), 2)
+    cache_key = (sf_name, int(size), str(color), render_dpr)
     if cache_key in _SF_SYMBOL_CACHE:
         cached = _SF_SYMBOL_CACHE[cache_key]
         return QPixmap(cached) if cached is not None and not cached.isNull() else None
     try:
-        from AppKit import NSImage, NSImageSymbolConfiguration
+        import AppKit
+        import Foundation
+        from AppKit import (
+            NSBitmapImageFileTypePNG,
+            NSBitmapImageRep,
+            NSCompositingOperationSourceOver,
+            NSDeviceRGBColorSpace,
+            NSGraphicsContext,
+            NSImage,
+            NSImageSymbolConfiguration,
+        )
 
+        if not hasattr(NSImage, "imageWithSystemSymbolName_accessibilityDescription_"):
+            _SF_SYMBOL_CACHE[cache_key] = None
+            return None
         img = NSImage.imageWithSystemSymbolName_accessibilityDescription_(sf_name, None)
         if not img:
             _SF_SYMBOL_CACHE[cache_key] = None
             return None
-        cfg = NSImageSymbolConfiguration.configurationWithPointSize_weight_(float(size), 5)  # Medium weight
+        weight = float(getattr(AppKit, "NSFontWeightMedium", 0.23))
+        cfg = NSImageSymbolConfiguration.configurationWithPointSize_weight_(float(size), weight)
         configured = img.imageWithSymbolConfiguration_(cfg) if hasattr(img, "imageWithSymbolConfiguration_") else img
-        tiff = (configured or img).TIFFRepresentation()
-        if not tiff:
-            _SF_SYMBOL_CACHE[cache_key] = None
-            return None
-        qimg = QImage.fromData(bytes(tiff))
-        if qimg.isNull():
-            _SF_SYMBOL_CACHE[cache_key] = None
-            return None
-        target_px = size * 2
-        raw_pix = QPixmap.fromImage(qimg).scaled(
-            target_px, target_px, Qt.KeepAspectRatio, Qt.SmoothTransformation
+        symbol = configured or img
+
+        logical = max(float(size), 1.0)
+        pixels = max(int(round(logical * render_dpr)), 1)
+        src_size = symbol.size()
+        src_w = float(src_size.width) if src_size.width > 0 else logical
+        src_h = float(src_size.height) if src_size.height > 0 else logical
+        scale = min(logical / src_w, logical / src_h)
+        draw_w = src_w * scale
+        draw_h = src_h * scale
+        draw_x = (logical - draw_w) * 0.5
+        draw_y = (logical - draw_h) * 0.5
+
+        rep = NSBitmapImageRep.alloc().initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel_(
+            None, pixels, pixels, 8, 4, True, False, NSDeviceRGBColorSpace, 0, 0
         )
-        raw_pix.setDevicePixelRatio(2.0)
+        raw_pix = None
+        if rep is not None:
+            rep.setSize_(Foundation.NSMakeSize(logical, logical))
+            context = NSGraphicsContext.graphicsContextWithBitmapImageRep_(rep)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.setCurrentContext_(context)
+            symbol.drawInRect_fromRect_operation_fraction_(
+                Foundation.NSMakeRect(draw_x, draw_y, draw_w, draw_h),
+                Foundation.NSZeroRect,
+                NSCompositingOperationSourceOver,
+                1.0,
+            )
+            NSGraphicsContext.restoreGraphicsState()
+            png_data = rep.representationUsingType_properties_(NSBitmapImageFileTypePNG, {})
+            if png_data:
+                candidate = QPixmap()
+                if candidate.loadFromData(bytes(png_data), "PNG") and not candidate.isNull():
+                    candidate.setDevicePixelRatio(render_dpr)
+                    raw_pix = candidate
+
+        if raw_pix is None:
+            tiff = symbol.TIFFRepresentation()
+            if not tiff:
+                _SF_SYMBOL_CACHE[cache_key] = None
+                return None
+            qimg = QImage.fromData(bytes(tiff))
+            if qimg.isNull():
+                _SF_SYMBOL_CACHE[cache_key] = None
+                return None
+            raw_pix = QPixmap.fromImage(qimg).scaled(
+                pixels, pixels, Qt.KeepAspectRatio, Qt.SmoothTransformation
+            )
+            raw_pix.setDevicePixelRatio(render_dpr)
+
         tinted = tint_pixmap(raw_pix, color)
         _SF_SYMBOL_CACHE[cache_key] = tinted
         return QPixmap(tinted) if tinted is not None and not tinted.isNull() else None
@@ -717,7 +876,7 @@ def app_icon_pixmap(size: int = 48) -> QPixmap:
     return QPixmap()
 
 
-def _get_sf_symbol_pixmap(symbol_name: str, size: int, color: str = "#FFFFFF") -> Optional[QPixmap]:
+def _get_sf_symbol_pixmap(symbol_name: str, size: int, color: str = "#FFFFFF", dpr: Optional[float] = None) -> Optional[QPixmap]:
     """Load native Apple SF Symbol on macOS and tint to target color with Retina clarity."""
     if not IS_MAC:
         return None
@@ -725,7 +884,7 @@ def _get_sf_symbol_pixmap(symbol_name: str, size: int, color: str = "#FFFFFF") -
     if not names:
         return None
     for sf_name in names:
-        pix = _load_sf_symbol(sf_name, size, color)
+        pix = _load_sf_symbol(sf_name, size, color, dpr=dpr)
         if pix is not None and not pix.isNull():
             if symbol_name == "help":
                 _remember_help_source(f"sf:{sf_name}")
@@ -1111,7 +1270,8 @@ def get_symbol_pixmap(
     where several symbols sit side by side (the sidebar).
     """
     norm_color, _ = resolve_symbol_colors(color=color, match_accent=match_accent)
-    cache_key = (symbol_name, int(size), norm_color, bool(fit_box))
+    render_dpr = round(max(2.0, _active_dpr()), 2)
+    cache_key = (symbol_name, int(size), norm_color, bool(fit_box), render_dpr)
     cached = _SYMBOL_PIXMAP_CACHE.get(cache_key)
     if cached is not None and not cached.isNull():
         return QPixmap(cached)
@@ -1119,7 +1279,7 @@ def get_symbol_pixmap(
     res = None
     # 1. macOS: Apple SF Symbols
     if IS_MAC:
-        mac_pix = _get_sf_symbol_pixmap(symbol_name, size, norm_color)
+        mac_pix = _get_sf_symbol_pixmap(symbol_name, size, norm_color, dpr=render_dpr)
         if mac_pix and not mac_pix.isNull():
             res = fit_glyph_to_box(mac_pix) if fit_box else mac_pix
 

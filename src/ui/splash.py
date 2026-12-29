@@ -260,7 +260,7 @@ class _StartupSplash(QSplashScreen):
 
         subtitle_rect = QRectF(left, card.y() + 52.0, right - left, 18.0)
         painter.setFont(self._subtitle_font)
-        painter.setPen(_mix(QColor(t.fg_muted), 170))
+        painter.setPen(_mix(QColor(t.fg_muted), 220))
         painter.drawText(
             subtitle_rect,
             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
@@ -274,7 +274,7 @@ class _StartupSplash(QSplashScreen):
             24.0,
         )
         painter.setFont(self._status_font)
-        painter.setPen(_mix(QColor(t.fg_muted), 215))
+        painter.setPen(_mix(QColor(t.fg_muted), 240))
         message = QFontMetrics(self._status_font).elidedText(
             self._message, Qt.TextElideMode.ElideRight, int(status_rect.width())
         )
@@ -291,7 +291,7 @@ class _StartupSplash(QSplashScreen):
             18.0,
         )
         painter.setFont(self._credit_font)
-        painter.setPen(_mix(QColor(t.fg_muted), 170))
+        painter.setPen(_mix(QColor(t.fg_muted), 220))
         painter.drawText(
             credit_rect,
             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Updater CE entry point — InniUpdaterChin interface + online catalogue +
+"""Innioasis Updater entry point: InniUpdaterChin interface + online catalogue +
 donations modal (see ASSESSMENT.md for the port map)."""
 
 import logging
@@ -200,17 +200,36 @@ def _apply_native_chrome(window, *, dark=None):
 
     if dark is None:
         dark = _is_dark()
-    # Preparing the surface has to happen before the glass is painted, and it
-    # is here rather than in the window builder so the window can be mapped
-    # first: this import is the expensive one on macOS.
+    # Re-apply native translucency after map; the first prepare ran before show
+    # so Qt could create a non-opaque window. apply_glass then paints the rail.
     _startup_step("prepare_window_for_glass", glass.prepare_window_for_glass, window)
-    _startup_step("apply_glass", glass.apply_glass, window, dark=dark)
+    _startup_step("apply_glass", glass.apply_glass, window, dark=dark, sidebar_only=True)
     _startup_step("configure_traffic_lights", glass.configure_traffic_lights, window, x_offset=18)
     _startup_step("apply_windows_dark_titlebar", glass.apply_windows_dark_titlebar, window, dark)
+    _startup_step("apply_windows_acrylic", glass.apply_windows_acrylic, window, dark=dark)
     try:
         window._native_chrome_applied = True
     except Exception:
         pass
+
+
+def _apply_live_window_theme(window) -> None:
+    """Re-apply native chrome when app.py's fallback ThemeWatcher fires."""
+    if window is None:
+        return
+    from .ui.dark import is_dark
+    from .ui.glass import (
+        apply_glass,
+        apply_windows_acrylic,
+        apply_windows_dark_titlebar,
+        configure_traffic_lights,
+    )
+
+    dark = is_dark()
+    apply_windows_dark_titlebar(window, dark)
+    apply_windows_acrylic(window, dark=dark)
+    apply_glass(window, sidebar_only=True)
+    configure_traffic_lights(window)
 
 
 def _configure_logging():
@@ -744,6 +763,9 @@ def main():
     # the language is restored, so the name is the stable English one.
     app.setApplicationName(config.get_app_name())
     app.setOrganizationName("innioasis")
+    # Wayland and the desktop entry match on this name, not on the window title.
+    if hasattr(app, "setDesktopFileName"):
+        app.setDesktopFileName("innioasis-updater")
 
     # A Dock/Finder open arrives as an event, not as an argument. Keep the
     # early paths queued until the window and its drop handler exist.
@@ -1109,6 +1131,12 @@ def main():
         # show the window beneath it with no pixels of its own, so the first
         # layout, fit and native chrome settle unseen; the reveal retires the
         # card. Without one -- macOS and Linux -- the window is the launch.
+        # Native translucency has to be configured before the first show.
+        # Qt will not turn an already-mapped opaque window into one that can
+        # sample the desktop behind the sidebar.
+        from .ui import glass as _glass
+
+        _startup_step("prepare_window_for_glass", _glass.prepare_window_for_glass, window)
         concealed = startup_splash is not None and _conceal_window_under_splash(window)
         if gui_probe:
             # Minimized: the display server still has to create and map the
@@ -1205,23 +1233,13 @@ def main():
     # installed here only when it did not, so the host is never watched twice.
     # A tray-built window installs its own when it is created.
     if presentation == "window" and not gui_probe:
-        from .ui.dark import ThemeWatcher, is_dark
-        from .ui.glass import (
-            apply_glass,
-            apply_windows_dark_titlebar,
-            configure_traffic_lights,
-        )
+        from .ui.dark import ThemeWatcher
 
         theme_watcher = getattr(app, "_theme_watcher", None)
         if theme_watcher is None:
 
             def _on_theme_applied():
-                live = holder["window"]
-                if live is None:
-                    return
-                apply_windows_dark_titlebar(live, is_dark())
-                apply_glass(live)
-                configure_traffic_lights(live)
+                _apply_live_window_theme(holder["window"])
 
             theme_watcher = ThemeWatcher(app, on_apply=_on_theme_applied)
             theme_watcher.install()
@@ -1234,9 +1252,77 @@ def main():
     if not gui_probe:
         QTimer.singleShot(1500, _mark_startup_complete)
 
-    exit_code = app.exec()
+    def _save_handoff(reason: str) -> None:
+        _snapshot_gui_handoff(holder.get("window"), reason=reason)
+
+    if not gui_probe and not is_cli:
+        try:
+            app.aboutToQuit.connect(lambda: _save_handoff("gui-exit"))
+        except Exception:
+            pass
+
+    try:
+        exit_code = app.exec()
+    except BaseException:
+        if not gui_probe and not is_cli:
+            _save_handoff("gui-crash")
+        raise
     _leave_cleanly(holder["window"], exit_code)
     sys.exit(exit_code)
+
+
+def _snapshot_gui_handoff(window, reason: str = "gui-exit") -> None:
+    """Persist non-sensitive GUI context so CLI/TUI ``--resume`` picks up where it left off."""
+    try:
+        from .console.session import load_session_handoff, save_session_handoff
+        from .i18n import translator
+
+        existing = load_session_handoff()
+        payload = {
+            "brand": existing.get("brand", ""),
+            "model": existing.get("model", ""),
+            "hardware_type": existing.get("hardware_type", ""),
+            "software": existing.get("software", ""),
+            "package_id": existing.get("package_id", ""),
+            "release_tag": existing.get("release_tag", ""),
+            "active_view": existing.get("active_view", "software"),
+            "keep_data": bool(existing.get("keep_data", False)),
+            "language": (translator().lang or existing.get("language") or "en"),
+            "reason": reason,
+        }
+        if window is not None:
+            page = getattr(window, "_select_page", None)
+            if page is not None:
+                for attr, method in (
+                    ("brand", "current_brand"),
+                    ("model", "current_model"),
+                    ("hardware_type", "current_hardware_type"),
+                    ("software", "current_software"),
+                ):
+                    getter = getattr(page, method, None)
+                    if callable(getter):
+                        val = str(getter() or "").strip()
+                        if val:
+                            payload[attr] = val
+                pkg_getter = getattr(page, "current_package", None)
+                if callable(pkg_getter):
+                    pkg = pkg_getter()
+                    if pkg is not None:
+                        pkg_id = str(getattr(pkg, "slug", "") or getattr(pkg, "repo", "") or "").strip()
+                        if pkg_id:
+                            payload["package_id"] = pkg_id
+                rel_getter = getattr(page, "current_installed_release_info", None)
+                if callable(rel_getter):
+                    rel = rel_getter() or {}
+                    if isinstance(rel, dict) and rel.get("tag_name"):
+                        payload["release_tag"] = str(rel["tag_name"]).strip()
+            stack = getattr(window, "_stack", None)
+            if stack is not None and hasattr(stack, "currentIndex"):
+                payload["active_view"] = stack.currentIndex()
+            payload["keep_data"] = bool(getattr(window, "_keep_data", payload["keep_data"]))
+        save_session_handoff(payload)
+    except Exception:
+        logger.debug("Could not persist GUI-to-CLI handoff state", exc_info=True)
 
 
 if __name__ == "__main__":

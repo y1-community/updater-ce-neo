@@ -931,7 +931,7 @@ if [ "$EUID" -ne 0 ]; then
     exit 1
 fi
 
-echo "=== Updater CE: Staging Linux System ==="
+echo "=== Innioasis Updater: Staging Linux System ==="
 echo "Target Distribution: {distro.get('pretty_name', 'Linux')}"
 
 # 1. Install primary udev rules
@@ -1202,9 +1202,9 @@ def get_askpass_helper() -> Path | None:
         'elif [ -n "$SSH_ASKPASS" ] && [ -x "$SSH_ASKPASS" ]; then\n'
         '    exec "$SSH_ASKPASS" "$@"\n'
         'elif command -v zenity >/dev/null 2>&1; then\n'
-        '    exec zenity --password --title="Updater CE - Superuser Privileges"\n'
+        '    exec zenity --password --title="Innioasis Updater - Superuser Privileges"\n'
         'elif command -v kdialog >/dev/null 2>&1; then\n'
-        '    exec kdialog --password "Updater CE - Superuser Privileges"\n'
+        '    exec kdialog --password "Innioasis Updater - Superuser Privileges"\n'
         'elif command -v rofi >/dev/null 2>&1; then\n'
         '    exec rofi -dmenu -password -p "Superuser Privileges:"\n'
         "elif command -v dmenu >/dev/null 2>&1 && dmenu -h 2>&1 | grep -q -- '-P'; then\n"

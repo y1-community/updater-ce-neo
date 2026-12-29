@@ -515,7 +515,7 @@ def remove_macos_legacy(
                     pass
 
             # Otherwise, use osascript to prompt for system password
-            prompt = "Updater CE requires your administrator password to remove the legacy Innioasis Updater app."
+            prompt = "Innioasis Updater requires your administrator password to remove the legacy Innioasis Updater app."
             script = f'do shell script "rm -rf {shlex.quote(str(app_path))}" with prompt {shlex.quote(prompt)} with administrator privileges'
             try:
                 proc = subprocess.run(

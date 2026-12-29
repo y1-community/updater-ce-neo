@@ -132,13 +132,18 @@ if "--check-environment" in sys.argv or "--diagnostics" in sys.argv:
     print("=== All checks passed successfully ===")
     sys.exit(0)
 
+if "--no-cli-fallback" in sys.argv:
+    os.environ["INNIOASIS_NO_CLI_FALLBACK"] = "1"
+    sys.argv.remove("--no-cli-fallback")
+
 # macOS LaunchServices passes -psn_0_... when launching an .app bundle from Finder
 sys.argv = [arg for arg in sys.argv if not arg.startswith("-psn")]
 
 def _gui_cannot_open(exc: BaseException) -> bool:
     """True when the window itself is what failed, not a later application error."""
-    if isinstance(exc, ModuleNotFoundError):
-        if (exc.name or "").split(".")[0] in ("PySide6", "shiboken6"):
+    if isinstance(exc, (ModuleNotFoundError, ImportError)):
+        mod = (getattr(exc, "name", "") or "").split(".")[0]
+        if mod in ("PySide6", "PyQt6", "shiboken6"):
             return True
     text = f"{type(exc).__name__}: {exc}"
     return any(
@@ -147,18 +152,50 @@ def _gui_cannot_open(exc: BaseException) -> bool:
             "Qt platform plugin",
             "xcb-cursor",
             "libqxcb",
+            "libQt6",
             "GLIBC_",
             "shiboken",
             "PySide6",
+            "PyQt6",
             "Could not load the Qt",
         )
     )
 
 
-def _start_text_session() -> int:
+def _record_handoff_reason(reason: str) -> None:
+    """Keep any saved GUI context and stamp why CLI fallback started."""
+    try:
+        from src.console.session import load_session_handoff, save_session_handoff
+
+        context = load_session_handoff()
+        context["reason"] = reason
+        save_session_handoff(context)
+    except Exception:
+        pass
+
+
+def _can_auto_fallback_to_cli() -> bool:
+    if os.environ.get("INNIOASIS_GUI_PROBE") == "1":
+        return False
+    if os.environ.get("INNIOASIS_NO_CLI_FALLBACK") == "1":
+        return False
+    if os.environ.get("INNIOASIS_CLI_FALLBACK_ACTIVE") == "1":
+        return False
+    blocked = ("--gui-probe", "--self-check", "--check-environment", "--diagnostics", "--flash-cli", "--mtk-reset", "--reset")
+    if any(flag in sys.argv for flag in blocked):
+        return False
+    if os.environ.get("INNIOASIS_ALLOW_CLI_FALLBACK") == "1":
+        return True
+    return bool(sys.stdin and sys.stdin.isatty())
+
+
+def _start_text_session(resume: bool = True) -> int:
+    os.environ["INNIOASIS_CLI_FALLBACK_ACTIVE"] = "1"
     from src.tui_session import main as _tui_main
 
     argv = [arg for arg in sys.argv if arg != "--tui"]
+    if resume and "--resume" not in argv:
+        argv.append("--resume")
     return _tui_main(argv)
 
 
@@ -190,11 +227,17 @@ def _fall_back_from_window(exc: BaseException) -> int:
     if os.environ.get("INNIOASIS_GUI_PROBE") == "1":
         sys.stderr.write(f"Updater CE: GUI probe failed: {type(exc).__name__}: {exc}\n")
         return 1
+    _record_handoff_reason("qt-startup-failure")
+    if not _can_auto_fallback_to_cli():
+        sys.stderr.write(
+            "Updater CE: the window cannot open. Run again with --tui --resume to continue in the terminal.\n"
+        )
+        return 1
     sys.stderr.write(
         "Updater CE: the window cannot open on this computer. Starting the terminal interface.\n"
     )
     try:
-        return _start_text_session()
+        return _start_text_session(resume=True)
     except Exception as text_exc:
         sys.stderr.write(f"Updater CE: the terminal interface did not start ({text_exc}).\n")
         if _repair_linux():
@@ -233,21 +276,31 @@ if __name__ == "__main__":
         except Exception:
             pass
 
-        if sys.platform == "darwin":
-            # The alert belongs to this process. Routing it through a script
-            # host would put Script Editor in front of the user instead: an app
-            # they never opened, asking them to trust the message. Without
-            # AppKit the crash log written above is the report.
+        _record_handoff_reason("gui-crash")
+        if sys.platform == "darwin" and os.environ.get("INNIOASIS_NO_CLI_FALLBACK") != "1":
+            # The alert belongs to this process. Offer a one-click restart into
+            # terminal mode carrying the saved session state.
             try:
-                from AppKit import NSAlert, NSApplication
+                from AppKit import NSAlert, NSAlertFirstButtonReturn, NSApplication
 
                 NSApplication.sharedApplication()
                 alert = NSAlert.alloc().init()
                 alert.setMessageText_("Innioasis Updater Error")
                 alert.setInformativeText_(
-                    str(exc) or "The application stopped unexpectedly."
+                    (str(exc) or "The application stopped unexpectedly.")
+                    + "\n\nOpen Terminal Mode to continue where you left off."
                 )
-                alert.runModal()
+                alert.addButtonWithTitle_("Open Terminal Mode")
+                alert.addButtonWithTitle_("Close")
+                if alert.runModal() == NSAlertFirstButtonReturn:
+                    sys.exit(_start_text_session(resume=True))
+            except SystemExit:
+                raise
             except Exception:
                 pass
+        elif _can_auto_fallback_to_cli():
+            sys.stderr.write(
+                "Updater CE: the window stopped unexpectedly. Restarting in terminal mode with your saved state.\n"
+            )
+            sys.exit(_start_text_session(resume=True))
         sys.exit(1)

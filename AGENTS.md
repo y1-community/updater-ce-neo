@@ -159,6 +159,11 @@
 - Add journey behaviour there, not as new `_theme_*` attributes on the two widgets. Widgets keep
   their widgets, timers, Qt workers, callbacks and copy; they call in for the decisions.
 
+## GUI <-> CLI/TUI parity
+- **Shared business logic:** Every feature added or changed in the GUI must share its logic with `src/console/` (manifest URL resolvers for issues/chat/website/author, error humanization without raw `ERR_*` codes as primary headings, `innioasis.app/leaving.html` link routing, keep-data vetoes, and install-first gates). Keep `src/console/` Qt-free so `--cli`, `--tui`, and lite payloads never import `PySide6` or `shiboken6`.
+- **Mouse and keyboard parity:** Every primary action, filter, release row, firmware action link (`Report an issue`, `Get help`, `Open project website`, `View author on GitHub`), and Back/Next navigation step in the CLI/TUI must work with both mouse (click and wheel scroll) and keyboard.
+- **GUI-to-CLI fallback and resume:** Keep the non-sensitive session handoff (`src/console/session.py` `save_session_handoff` / `load_session_handoff`) and `launcher.py` / `src/app.py` crash/startup fallback hooks working so `--tui --resume` and `--cli --resume` pick up where the GUI left off (brand, model, hardware type, software, package id, release tag, active view, keep-data choice, language). Never store credentials or secrets in the handoff file.
+
 ## Translations
 - Every English UI string in `src/i18n.py` must ship with copy for every catalog in
   `assets/i18n/`, in that language (never a copy of the English sentence). Brand and product

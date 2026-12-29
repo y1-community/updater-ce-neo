@@ -1,5 +1,7 @@
 """Error page, device connection, USB mid-flash disconnect, flash failure."""
 
+import re
+
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -11,12 +13,11 @@ from PySide6.QtWidgets import (
 from ..flash_service import describe_backend_error, is_sp_driver_error, is_wrong_model_error
 from ..i18n import tr
 from .flash_page import _STEP_KEY
-from .widgets import Banner, Card, InfoRow
+from .widgets import Banner, Card, FlowLayout, InfoRow
 from .dark import T, page_top_margin
 
-# FlashWorker.finished error codes shown in the "Error Code" row. Known codes
-# get a translated label (the raw code stays visible in parentheses for
-# support); unknown codes / raw exception text are shown as-is.
+# FlashWorker.finished error codes shown on the error page. Primary copy stays
+# plain and human-readable; raw codes remain available in the tooltip and log.
 _ERROR_CODE_KEYS = {
     "USER_CANCELLED": "err_code_user_cancelled",
     "CONNECTION_FAILED": "err_code_connection_failed",
@@ -32,20 +33,24 @@ _ERROR_CODE_KEYS = {
     "USB_DISCONNECTED": "err_usb_title",
 }
 
+_RAW_CODE_RE = re.compile(r"^[A-Z][A-Z0-9_]{3,}$")
+
 
 def _format_error_code(code) -> str:
-    """Human-readable error code for the error page (keeps the raw code)."""
-    code = str(code or "\u2014")
-    # A chip mismatch is the one failure whose name the user must read: it is
-    # the wrong player, not a bad cable, and no retry can fix it.
-    if is_wrong_model_error(code):
-        return f"{tr('err_sp_wrong_model_title')} ({code})"
-    if is_sp_driver_error(code):
-        return f"{tr('err_driver_missing_title')} ({code})"
-    key = _ERROR_CODE_KEYS.get(code)
+    """Plain human description of an error code (no raw ERR_* enum in UI)."""
+    raw = str(code or "").strip()
+    if not raw:
+        return "\u2014"
+    if is_wrong_model_error(raw):
+        return tr("err_sp_wrong_model_title")
+    if is_sp_driver_error(raw):
+        return tr("err_driver_missing_title")
+    key = _ERROR_CODE_KEYS.get(raw)
     if key:
-        return f"{tr(key)} ({code})"
-    return code
+        return tr(key)
+    if _RAW_CODE_RE.match(raw) or raw.upper().startswith("ERR_"):
+        return tr("err_code_internal")
+    return raw
 
 
 class ErrorPage(QWidget):
@@ -72,6 +77,8 @@ class ErrorPage(QWidget):
         self._detail_card = Card("")
         self._title = QLabel("")
         self._title.setProperty("cssClass", "sectionTitle")
+        self._title.setWordWrap(True)
+        self._title.setMinimumWidth(0)
         self._detail_card.add_widget(self._title)
         self._error_row = InfoRow("err_error_code")
         self._step_row = InfoRow("err_failed_at")
@@ -92,7 +99,7 @@ class ErrorPage(QWidget):
         self._hint.setProperty("cssClass", "hint")
         layout.addWidget(self._hint)
 
-        btn_row = QHBoxLayout()
+        btn_row = FlowLayout(spacing=8)
         self._retry_btn = QPushButton(tr("err_btn_retry"))
         self._retry_btn.setDefault(True)
         self._reconnect_btn = QPushButton(tr("err_btn_reconnect"))
@@ -119,7 +126,6 @@ class ErrorPage(QWidget):
             self._sp_gui_btn.setVisible(False)
             btn_row.addWidget(self._sp_gui_btn)
 
-        btn_row.addStretch()
         layout.addLayout(btn_row)
         layout.addStretch()
 
@@ -191,6 +197,7 @@ class ErrorPage(QWidget):
                     else tr("err_flash_title")
                 )
             self._error_row.set_value(_format_error_code(error_code))
+            self._error_row.setToolTip(str(error_code or ""))
             step = self._mode_args.get("step") or "\u2014"
             percent = self._mode_args.get("percent", 0)
             step_label = tr(_STEP_KEY[step]) if step in _STEP_KEY else str(step)

@@ -344,7 +344,7 @@ class WindowControls(QWidget):
         self.setObjectName("windowControls")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
         self.setAutoFillBackground(False)
-        self.setFixedSize(CONTROL_WIDTH * 2, CONTROL_HEIGHT)
+        self.setFixedSize(CONTROL_WIDTH * 3, CONTROL_HEIGHT)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -352,11 +352,7 @@ class WindowControls(QWidget):
         self.min_button = CaptionControlButton(ROLE_MINIMIZE, self)
         self.max_button = CaptionControlButton(ROLE_MAXIMIZE, self)
         self.close_button = CaptionControlButton(ROLE_CLOSE, self)
-        # The maximise glyph is always created so caption-hit testing stays in
-        # step with the other two slots, but it is only shown when the host
-        # allows maximising. On macOS there is no in-app strip, and elsewhere
-        # we suppress it so the app cannot be thrown full-screen.
-        self.max_button.setVisible(False)
+        self.max_button.setVisible(True)
         for button in (self.min_button, self.max_button, self.close_button):
             layout.addWidget(button, 0, Qt.AlignLeft)
 
@@ -366,17 +362,18 @@ class WindowControls(QWidget):
         self.set_state(self._is_maximized())
 
     def set_maximise_allowed(self, allowed: bool) -> None:
-        """Show or hide the maximise button.
-
-        The glyph is always painted and wired to caption hit-testing; only its
-        visibility follows the host policy, so a forced-restore/window-manager
-        maximise path still maps cleanly to the three-slot caption layout.
-        """
+        """Show or hide the maximise button and size the strip to match."""
         allowed = bool(allowed)
-        if allowed == self._maximise_allowed:
+        target_w = CONTROL_WIDTH * (3 if allowed else 2)
+        if (
+            allowed == self._maximise_allowed
+            and self.max_button.isVisible() == allowed
+            and self.width() == target_w
+        ):
             return
         self._maximise_allowed = allowed
         self.max_button.setVisible(allowed)
+        self.setFixedSize(target_w, CONTROL_HEIGHT)
         self.updateGeometry()
 
     # -- public interface --------------------------------------------------

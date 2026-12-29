@@ -68,7 +68,7 @@ from ..updates import asset_hint, pick_platform_asset
 from .dark import T, theme_text_color
 from .glass import apply_dialog_theme
 from .scrollbars import configure_scroll_area
-from .widgets import InstallProgress as _InstallProgress
+from .widgets import FlowLayout, InstallProgress as _InstallProgress
 
 
 class FlashCompleteDialog(QDialog):
@@ -79,7 +79,8 @@ class FlashCompleteDialog(QDialog):
         self.is_360p_rockbox = is_360p_rockbox
         t = T()
         self.setWindowTitle(tr("flash_complete"))
-        self.setMinimumWidth(440)
+        self.setMinimumWidth(340)
+        self.resize(460, 0)
         layout = QVBoxLayout(self)
         layout.setSpacing(12)
 
@@ -155,7 +156,8 @@ class FlashFailedDialog(QDialog):
         super().__init__(parent)
         apply_dialog_theme(self)
         self.setWindowTitle(tr("flash_failed"))
-        self.setMinimumWidth(440)
+        self.setMinimumWidth(340)
+        self.resize(460, 0)
         self._want_retry = False
         self._want_log = False
         t = T()
@@ -168,18 +170,25 @@ class FlashFailedDialog(QDialog):
         title.setTextFormat(Qt.RichText)
         layout.addWidget(title)
 
+        from .error_page import _format_error_code
+        from .flash_page import _STEP_KEY
+
         ndash = '\u2014'
+        human_error = _format_error_code(error_code) if error_code else ndash
+        human_step = tr(_STEP_KEY[step]) if step in _STEP_KEY else (step or ndash)
         body = QLabel(
-            f"{tr('err_error_code')}: <b>{error_code or ndash}</b><br>"
-            f"{tr('err_failed_at')}: {step or ndash}<br>"
+            f"{tr('err_error_code')}: <b>{human_error}</b><br>"
+            f"{tr('err_failed_at')}: {human_step}<br>"
             f"{tr('flash_current_pkg')}: {package_name or ndash}<br>"
             f"{tr('err_retry_count')}: {retry_count}"
         )
+        if error_code:
+            body.setToolTip(str(error_code))
         body.setTextFormat(Qt.RichText)
         body.setWordWrap(True)
         layout.addWidget(body)
 
-        row = QHBoxLayout()
+        row = FlowLayout(spacing=8)
         retry_btn = QPushButton(tr("err_btn_retry"))
         retry_btn.setDefault(True)
         retry_btn.clicked.connect(self._on_retry)
@@ -190,7 +199,6 @@ class FlashFailedDialog(QDialog):
         row.addWidget(retry_btn)
         row.addWidget(log_btn)
         row.addWidget(close_btn)
-        row.addStretch()
         layout.addLayout(row)
 
     def _on_retry(self):
@@ -216,8 +224,8 @@ class PreInstallGuidanceDialog(QDialog):
         apply_dialog_theme(self)
         t = T()
         self.setWindowTitle(tr("dialog_pre_install_title"))
-        self.setMinimumSize(540, 260)
-        self.resize(560, 275)
+        self.setMinimumSize(360, 220)
+        self.resize(540, 265)
 
         layout = QVBoxLayout(self)
         layout.setSpacing(14)
@@ -277,8 +285,8 @@ class RockboxThemesOnlyDialog(QDialog):
         super().__init__(parent)
         apply_dialog_theme(self)
         self.setWindowTitle(tr("rockbox_y1_theme_warning_title"))
-        self.setMinimumSize(540, 240)
-        self.resize(560, 250)
+        self.setMinimumSize(360, 210)
+        self.resize(540, 245)
 
         layout = QVBoxLayout(self)
         layout.setSpacing(14)
@@ -646,7 +654,7 @@ class NoticesDialog(QDialog):
         super().__init__(parent)
         apply_dialog_theme(self)
         self.setWindowTitle(tr("notices_dialog_title"))
-        self.setMinimumSize(520, 380)
+        self.setMinimumSize(360, 320)
         self.resize(560, 460)
 
         layout = QVBoxLayout(self)
@@ -779,9 +787,10 @@ class NoticesPage(QWidget):
         self._how_btn.setFlat(True)
         self._how_btn.setCursor(Qt.PointingHandCursor)
         self._how_btn.setStyleSheet(
-            "QPushButton { border: none; background: transparent; color: palette(placeholder-text);"
+            f"QPushButton {{ border: none; background: transparent; color: {T().fg_muted};"
             " font-size: 12px; padding: 2px 4px; }"
-            "QPushButton:hover { color: palette(window-text); }"
+            f"QPushButton:hover {{ color: {T().fg}; }}"
+            f"QPushButton:focus {{ color: {T().fg}; text-decoration: underline; }}"
         )
         self._how_btn.clicked.connect(self._open_how_notices_work)
         list_layout.addWidget(self._how_btn, 0, Qt.AlignHCenter)
@@ -981,7 +990,7 @@ class _NoticeRow(QFrame):
             if posted_text:
                 dates = QLabel(posted_text, self)
                 dates.setStyleSheet(
-                    "font-size: 12px; color: palette(placeholder-text);"
+                    f"font-size: 12px; color: {T().fg_muted};"
                 )
                 col.addWidget(dates)
 
@@ -1012,13 +1021,15 @@ class _NoticeRow(QFrame):
             get_symbol_icon("globe", 16, color=theme_text_color().name())
         )
         self._open_page.setIconSize(QSize(16, 16))
-        self._open_page.setFixedSize(24, 24)
+        self._open_page.setFixedSize(28, 28)
         self._open_page.setFlat(True)
         self._open_page.setCursor(Qt.PointingHandCursor)
         self._open_page.setToolTip(tr("notices_open_page"))
         self._open_page.setAccessibleName(tr("notices_open_page"))
         self._open_page.setStyleSheet(
-            "QPushButton { border: none; background: transparent; padding: 2px; }"
+            "QPushButton { border: 1px solid transparent; border-radius: 6px; background: transparent; padding: 2px; }"
+            f"QPushButton:hover {{ background: {T().bg_hover}; }}"
+            f"QPushButton:focus {{ border-color: {T().border_focus}; }}"
         )
         self._open_page.clicked.connect(self._open_notice_page)
         self._open_page.setVisible(bool(self._page_url))
@@ -1129,8 +1140,8 @@ class RetryGuidanceDialog(QDialog):
         apply_dialog_theme(self)
         t = T()
         self.setWindowTitle(tr("retry_guidance_title"))
-        self.setMinimumSize(610, 275)
-        self.resize(610, 275)
+        self.setMinimumSize(360, 240)
+        self.resize(580, 290)
         self._want_retry = False
 
         layout = QVBoxLayout(self)
@@ -1331,8 +1342,7 @@ class DiagnosticsView(QWidget):
         layout.addWidget(self._view, 1)
 
         # ── Action Buttons Bar: Go To File, Save File, Copy, Close ──
-        action_row = QHBoxLayout()
-        action_row.setSpacing(8)
+        action_row = FlowLayout(spacing=8)
 
         self._goto_btn = QPushButton(tr("log_btn_goto_file"))
         self._goto_btn.setToolTip(tr("log_btn_goto_file_tip"))
@@ -1358,7 +1368,6 @@ class DiagnosticsView(QWidget):
         self._count_label = QLabel("")
         self._count_label.setStyleSheet(f"font-size: 11px; color: {t.fg};")
         action_row.addWidget(self._count_label)
-        action_row.addStretch()
 
         self._close_btn = QPushButton(tr("close"))
         self._close_btn.setDefault(True)
@@ -1745,7 +1754,7 @@ class DiagnosticsDialog(QDialog):
         apply_dialog_theme(self)
         self.setWindowTitle(tr("log_center"))
         self.resize(740, 500)
-        self.setMinimumSize(540, 360)
+        self.setMinimumSize(380, 320)
         self._drag_offset = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -2594,8 +2603,8 @@ class LinuxSetupDialog(QDialog):
 
         t = T()
         self.setWindowTitle(tr("linux_setup_title"))
-        self.resize(700, 580)
-        self.setMinimumWidth(580)
+        self.resize(680, 560)
+        self.setMinimumWidth(380)
 
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(24, 24, 24, 20)
@@ -2662,6 +2671,7 @@ class LinuxSetupDialog(QDialog):
         ec_title = QLabel(tr("linux_card_engine_title"))
         ec_title.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {t.fg}; border: none; background: transparent;")
         self._ec_desc = QLabel(tr("linux_card_engine_desc"))
+        self._ec_desc.setWordWrap(True)
         self._ec_desc.setStyleSheet(f"font-size: 12px; color: {t.fg}; border: none; background: transparent;")
         ec_text.addWidget(ec_title)
         ec_text.addWidget(self._ec_desc)
@@ -2692,6 +2702,7 @@ class LinuxSetupDialog(QDialog):
         uc_title = QLabel(tr("linux_card_usb_title"))
         uc_title.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {t.fg}; border: none; background: transparent;")
         self._uc_desc = QLabel(tr("linux_card_usb_desc"))
+        self._uc_desc.setWordWrap(True)
         self._uc_desc.setStyleSheet(f"font-size: 12px; color: {t.fg}; border: none; background: transparent;")
         uc_text.addWidget(uc_title)
         uc_text.addWidget(self._uc_desc)
@@ -2726,6 +2737,7 @@ class LinuxSetupDialog(QDialog):
         sc_title = QLabel(tr("linux_card_system_title"))
         sc_title.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {t.fg}; border: none; background: transparent;")
         self._sys_desc = QLabel(tr("linux_platform_label"))
+        self._sys_desc.setWordWrap(True)
         self._sys_desc.setStyleSheet(f"font-size: 12px; color: {t.fg}; border: none; background: transparent;")
         sc_text.addWidget(sc_title)
         sc_text.addWidget(self._sys_desc)
@@ -2767,8 +2779,7 @@ class LinuxSetupDialog(QDialog):
         main_layout.addWidget(self._status_view)
 
         # Footer Actions
-        btn_row = QHBoxLayout()
-        btn_row.setSpacing(10)
+        btn_row = FlowLayout(spacing=8)
 
         self._recheck_btn = QPushButton(tr("linux_setup_recheck"))
         self._recheck_btn.clicked.connect(lambda: self._start_staging(force_download=False))
@@ -2791,7 +2802,6 @@ class LinuxSetupDialog(QDialog):
         btn_row.addWidget(self._recheck_btn)
         btn_row.addWidget(self._copy_btn)
         btn_row.addWidget(self._sp_gui_btn)
-        btn_row.addStretch()
         btn_row.addWidget(self._continue_btn)
         main_layout.addLayout(btn_row)
 
@@ -3032,8 +3042,6 @@ def format_markdown_release_notes(
         word-break: break-word;
         overflow-wrap: anywhere;
     }}
-        word-wrap: break-word;
-    }}
     code {{
         background-color: {t.bg_input};
         color: {fg};
@@ -3081,7 +3089,7 @@ class ReleaseReminderDialog(QDialog):
         )
 
         self.setWindowTitle(tr("reminder_new_release_title"))
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(360)
         self.resize(560, 480)
         t = T()
 
@@ -3099,7 +3107,7 @@ class ReleaseReminderDialog(QDialog):
 
         badge = QLabel(device_label)
         badge.setStyleSheet(
-            f"background-color: {t.accent}; color: {t.fg};"
+            f"background-color: {t.accent_bg}; color: {t.accent_text};"
             f" border-radius: 10px; font-size: 11px; font-weight: 700; padding: 3px 10px;"
         )
         hdr_row.addWidget(badge)
@@ -3203,9 +3211,7 @@ class ReleaseReminderDialog(QDialog):
         layout.addWidget(self.cb_dont_remind)
 
         # Action Buttons
-        btn_layout = QHBoxLayout()
-        btn_layout.setSpacing(10)
-        btn_layout.addStretch()
+        btn_layout = FlowLayout(spacing=8)
 
         btn_dismiss = QPushButton(tr("reminder_dismiss"))
         btn_dismiss.clicked.connect(self._on_dismiss)
@@ -3257,8 +3263,10 @@ class LegacyMigrationDialog(QDialog):
 
     def __init__(self, parent=None, scan_info: dict = None):
         super().__init__(parent)
+        apply_dialog_theme(self)
         self.setWindowTitle(tr("legacy_cleanup_title"))
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(360)
+        self.resize(520, 0)
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
 
         self.scan_info = scan_info
@@ -3294,7 +3302,7 @@ class LegacyMigrationDialog(QDialog):
         est_bytes = self.scan_info.get("estimated_bytes", 0)
         reclaim_text = tr("legacy_cleanup_reclaim").format(size=format_bytes(est_bytes))
         reclaim_lbl = QLabel(reclaim_text)
-        reclaim_lbl.setStyleSheet("font-size: 13px; font-weight: 600; color: #22c55e;")
+        reclaim_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {t.ok_fg};")
         layout.addWidget(reclaim_lbl)
 
         # Detected Items List
@@ -3331,9 +3339,7 @@ class LegacyMigrationDialog(QDialog):
         layout.addSpacing(6)
 
         # Button Layout
-        btn_layout = QHBoxLayout()
-        btn_layout.setSpacing(10)
-        btn_layout.addStretch()
+        btn_layout = FlowLayout(spacing=8)
 
         btn_later = QPushButton(tr("legacy_cleanup_btn_later"))
         btn_later.clicked.connect(self.reject)
@@ -3392,6 +3398,7 @@ class InstallConsoleDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        apply_dialog_theme(self)
         self.setModal(False)
         self.setWindowFlags(
             Qt.WindowType.Window

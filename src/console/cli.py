@@ -15,11 +15,12 @@ JSON object per line, progress on stderr. That is the same contract the GUI's
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 import sys
 from pathlib import Path
 
-from . import catalog, components, download as dl, flash
+from . import catalog, components, download as dl, flash, flash_errors, session
 
 
 def _version() -> str:
@@ -120,13 +121,94 @@ def cmd_flash(args: argparse.Namespace) -> int:
         if args.sideload:
             return flash.adb(["sideload", str(folder) if folder.is_file() else args.sideload], dry_run=args.dry_run)
         return flash.adb(["devices"], dry_run=args.dry_run)
-    return flash.flash_directory(
+    code = flash.flash_directory(
         folder,
         preloader=Path(args.preloader).expanduser() if args.preloader else None,
         da=Path(args.da).expanduser() if args.da else None,
         auth=Path(args.auth).expanduser() if args.auth else None,
         dry_run=args.dry_run,
     )
+    if code != 0:
+        title, desc = flash_errors.parse_flash_error(f"FLASH_EXIT_{code}")
+        print(f"{title}: {desc}", file=sys.stderr)
+    return code
+
+
+def cmd_info(args: argparse.Namespace) -> int:
+    """Show firmware details, author, and shared action links (bug/chat/website/author)."""
+    items = catalog.find(catalog.packages(force=args.refresh), args.query)
+    if args.model:
+        items = [item for item in items if item.model.lower() == args.model.lower()]
+    if not items:
+        print(f"No software matched '{args.query}'.", file=sys.stderr)
+        return 1
+    if len(items) > 1:
+        print("Several software packages matched; narrow the query or pass --model:", file=sys.stderr)
+        for item in items:
+            print(f"  {item.model:<5} {item.brand:<12} {item.name}", file=sys.stderr)
+        return 2
+    item = items[0]
+    actions = [
+        {**action, "redirect_url": session.interstitial_redirect(action["url"])}
+        for action in catalog.firmware_action_links(item)
+    ]
+    author = catalog.author_display_name(item)
+    if args.open:
+        chosen = next((a for a in actions if a["id"] == args.open), None)
+        if not chosen:
+            print(f"No '{args.open}' link is published for {item.name}.", file=sys.stderr)
+            return 1
+        opened, routed = session.open_external_url(chosen["url"])
+        if args.json:
+            print(json.dumps({"action": args.open, "opened": opened, "url": chosen["url"], "redirect_url": routed}, ensure_ascii=False), flush=True)
+        elif opened:
+            print(f"Opened {chosen['label']}: {routed}")
+        else:
+            print(f"{chosen['label']}: {routed}")
+        return 0
+    payload = {
+        "name": item.name,
+        "brand": item.brand,
+        "model": item.model,
+        "repo": item.repo,
+        "author": author,
+        "actions": actions,
+    }
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False), flush=True)
+        return 0
+    print(f"{item.name} ({item.model}, {item.brand or 'Innioasis'})")
+    if author:
+        print(f"By {author}")
+    for action in actions:
+        print(f"  {action['label']:<24} {action['redirect_url']}")
+    return 0
+
+
+def cmd_resume(args: argparse.Namespace) -> int:
+    """Inspect or resume the lightweight non-sensitive GUI-to-CLI handoff."""
+    data = session.load_session_handoff()
+    if args.clear:
+        session.clear_session_handoff()
+        if args.json:
+            print(json.dumps({"cleared": True}, ensure_ascii=False), flush=True)
+        else:
+            print("Cleared saved session handoff.")
+        return 0
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False), flush=True)
+        return 0 if data else 1
+    if not data:
+        print("No saved session to resume.")
+        return 1
+    parts = [p for p in (data.get("model"), data.get("software"), data.get("release_tag")) if p]
+    print("Saved session: " + (" / ".join(parts) or "(empty)"))
+    if data.get("active_view"):
+        print(f"  view: {data['active_view']}")
+    if data.get("reason"):
+        print(f"  reason: {data['reason']}")
+    print(f"  keep_data: {'on' if data.get('keep_data') else 'off'}")
+    return 0
 
 
 def cmd_adb(args: argparse.Namespace) -> int:
@@ -194,7 +276,17 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 def cmd_tui(args: argparse.Namespace) -> int:
     from . import tui
 
-    return tui.run(refresh=args.refresh)
+    kwargs: dict = {"refresh": args.refresh}
+    if getattr(args, "resume", False):
+        handoff = session.load_session_handoff()
+        if handoff:
+            parts = [p for p in (handoff.get("model"), handoff.get("software"), handoff.get("release_tag")) if p]
+            summary = " / ".join(parts) or "last view"
+            print(f"Resuming session: {summary}", flush=True)
+        sig = inspect.signature(tui.run)
+        if "resume" in sig.parameters:
+            kwargs["resume"] = True
+    return tui.run(**kwargs)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -204,6 +296,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"Innioasis Updater {_version()} (terminal)")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
+    parser.add_argument("--resume", action="store_true", help="resume the last GUI or CLI session")
     sub = parser.add_subparsers(dest="command")
 
     listing = sub.add_parser("list", help="list software in the catalogue")
@@ -211,6 +304,17 @@ def build_parser() -> argparse.ArgumentParser:
     listing.add_argument("--model", default="")
     listing.add_argument("--refresh", action="store_true")
     listing.set_defaults(func=cmd_list)
+
+    info = sub.add_parser("info", help="show software credits and action links")
+    info.add_argument("query")
+    info.add_argument("--model", default="")
+    info.add_argument("--open", choices=("bug", "chat", "website", "author"), default="")
+    info.add_argument("--refresh", action="store_true")
+    info.set_defaults(func=cmd_info)
+
+    resume = sub.add_parser("resume", help="show or clear the saved GUI/CLI handoff state")
+    resume.add_argument("--clear", action="store_true")
+    resume.set_defaults(func=cmd_resume)
 
     get = sub.add_parser("download", help="download a software zip")
     get.add_argument("query")
@@ -247,6 +351,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     ui = sub.add_parser("tui", help="open the terminal interface")
     ui.add_argument("--refresh", action="store_true")
+    ui.add_argument("--resume", action="store_true")
     ui.set_defaults(func=cmd_tui)
 
     return parser
@@ -254,8 +359,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if not argv or argv[0].startswith("-") and argv[0] not in ("--version",):
-        argv = ["tui"] + argv if sys.stdin.isatty() else ["--help"] + argv
+    if not argv or (argv[0].startswith("-") and argv[0] not in ("--version", "--help", "-h")):
+        argv = ["tui"] + argv if (sys.stdin.isatty() or "--resume" in argv) else ["--help"] + argv
     parser = build_parser()
     # --json is documented as usable after the command too, so accept it
     # anywhere instead of only before the subcommand.

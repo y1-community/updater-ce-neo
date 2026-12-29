@@ -4,6 +4,7 @@ import contextlib
 import logging
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -685,6 +686,9 @@ _DONATION_HOSTS = (
 
 
 _BLOCKED_REDIRECT_WORDS = ("payment", "login", "auth")
+_BLOCKED_REDIRECT_RE = re.compile(
+    r"(?<![a-z])(?:payment|login|o?auth(?:enticate|orize|orization)?)(?![a-z])"
+)
 
 
 def refuses_interstitial(url: str) -> bool:
@@ -695,7 +699,7 @@ def refuses_interstitial(url: str) -> bool:
     that forwards the reader, which is the shape a phishing link wants.
     """
     haystack = str(url or "").lower()
-    return any(word in haystack for word in _BLOCKED_REDIRECT_WORDS)
+    return bool(_BLOCKED_REDIRECT_RE.search(haystack))
 
 
 def interstitial_url(url: str, *, thank: bool = False) -> str:

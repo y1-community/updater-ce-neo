@@ -182,17 +182,19 @@ def test_connect_sentence_and_please_wait_bar():
     assert page._paperclip_help_wanted()
     # The connect stage's link asks about connecting, not about powering off.
     assert "not connecting" in page._wait_question_label.text().lower()
+    assert not page._wait_done_link.isHidden()
+    assert "I have done this." in page._wait_done_link.text()
 
-    # The power-off sentence tells the user to make sure the player is powered-off
-    # and disconnected, then press Next.
+    # The power-off sentence tells the user to power off and disconnect.
     page.show_power_off_prompt()
-    assert page._wait_prompt_label.text().endswith("then press Next.")
-    assert "powered-off and disconnected" in page._wait_prompt_label.text()
+    assert page._wait_prompt_label.text() == "Power off and disconnect your Y1."
     assert "centre button" not in page._wait_prompt_label.text()
+    assert not page._wait_done_link.isHidden()
+    assert "I have done this." in page._wait_done_link.text()
     page.set_model("A5")
     page.show_power_off_prompt()
     assert "A5" in page._wait_prompt_label.text()
-    assert "powered-off and disconnected" in page._wait_prompt_label.text()
+    assert page._wait_prompt_label.text().startswith("Power off and disconnect")
     assert "power button" not in page._wait_prompt_label.text()
     page.set_model("Y1")
 
@@ -386,7 +388,7 @@ def test_paperclip_hint_names_the_hidden_button_per_model():
             assert page._paperclip_sentence == tr("flash_paperclip_hint").format(model=model), model
             assert "headphone" in page._paperclip_hint.text(), model
             assert "paperclip or pin" in page._paperclip_hint.text(), model
-            assert page._paperclip_sentence.startswith("You can completely power off your"), model
+            assert page._paperclip_sentence.startswith("Fully power off your"), model
             # The acknowledgement is the last words of the sentence, not a row
             # of its own under it.
             assert "Got it" in page._paperclip_hint.text(), model
@@ -398,7 +400,7 @@ def test_paperclip_hint_names_the_hidden_button_per_model():
         assert "power button" in page._paperclip_hint.text()
         assert "headphone" not in page._paperclip_hint.text()
         assert "paperclip or pin" in page._paperclip_hint.text()
-        assert page._paperclip_sentence.startswith("You can completely power off your A5")
+        assert page._paperclip_sentence.startswith("Fully power off your A5")
         assert "Got it" in page._paperclip_hint.text()
         assert page._paperclip_img.pixmap() is not None and not page._paperclip_img.pixmap().isNull()
 
@@ -637,4 +639,80 @@ def test_connect_card_keeps_the_paperclip_tip_and_height():
         )
     finally:
         window.close()
+        app.processEvents()
+
+
+def test_done_link_visibility_disabled_color_and_keyboard_activation():
+    """Informational prompts hide the done link; disabled state is muted; Enter/Space activate."""
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QColor, QFocusEvent, QKeyEvent, QPixmap
+    from PySide6.QtWidgets import QApplication
+
+    from src.i18n import translator
+    from src.ui.dark import theme_placeholder_text_color
+    from src.ui.flash_page import FlashPage
+    from src.ui.tab_focus import TabFocusManager
+
+    translator().set_language("en")
+    app = QApplication.instance() or QApplication(sys.argv)
+    page = FlashPage()
+    try:
+        page.set_model("Y1")
+        page.resize(700, 420)
+        page.show()
+        app.processEvents()
+
+        # Informational Rockbox 360p themes warning hides "I have done this."
+        page.show_rockbox_themes_prompt()
+        assert page._wait_done_link.isHidden()
+        assert page._wait_done_link.focusPolicy() == Qt.FocusPolicy.NoFocus
+
+        # Linux permission prompt hides "I have done this."
+        page.show_power_off_prompt(permission=True)
+        assert page._wait_done_link.isHidden()
+        assert page._wait_done_link.focusPolicy() == Qt.FocusPolicy.NoFocus
+
+        # Disabled connect prompt shows muted placeholder colour, not active link.
+        page.show_connect_search()
+        assert not page._wait_done_link.isHidden()
+        assert not page._wait_done_link.isEnabled()
+        assert page._wait_done_link.focusPolicy() == Qt.FocusPolicy.NoFocus
+        ph_col = theme_placeholder_text_color()
+        muted_hex = (
+            ph_col.name(QColor.NameFormat.HexArgb)
+            if ph_col.alpha() < 255
+            else ph_col.name()
+        )
+        assert muted_hex in page._wait_done_link.text()
+        assert "href=" not in page._wait_done_link.text()
+
+        # Enabled power-off prompt allows StrongFocus and Enter/Space activation.
+        activated = []
+        page.on_power_off_continue(lambda: activated.append("done"))
+        page.show_power_off_prompt()
+        assert not page._wait_done_link.isHidden()
+        assert page._wait_done_link.isEnabled()
+        assert page._wait_done_link.focusPolicy() == Qt.FocusPolicy.StrongFocus
+        assert "href=\"#done\"" in page._wait_done_link.text()
+
+        TabFocusManager.ensure_installed()
+        TabFocusManager._tab_active = True
+        TabFocusManager._last_tab_time = time.monotonic()
+        page._wait_done_link.focusInEvent(
+            QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.TabFocusReason)
+        )
+        assert page._wait_done_link._keyboard_focused
+
+        pm = QPixmap(max(1, page._wait_done_link.width()), max(1, page._wait_done_link.height()))
+        page._wait_done_link.render(pm)
+        assert not pm.isNull()
+
+        for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            ev = QKeyEvent(QEvent.Type.KeyPress, int(key), Qt.KeyboardModifier.NoModifier)
+            page._wait_done_link.keyPressEvent(ev)
+            assert ev.isAccepted()
+        assert activated == ["done", "done", "done"]
+    finally:
+        TabFocusManager.dismiss_all()
+        page.close()
         app.processEvents()

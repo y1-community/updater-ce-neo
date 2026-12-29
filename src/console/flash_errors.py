@@ -17,7 +17,99 @@ import re
 import sys
 from pathlib import Path
 
-from ..i18n import tr
+_DEFAULT_TEXTS = {
+    "install_failed_title": "Install failed",
+    "err_generic_flash_failed_desc": "The install stopped unexpectedly. {detail}",
+    "err_cache_file_missing_desc": "The downloaded package could not be found. Download it again and retry.",
+    "err_pmt_format_required_desc": "This software needs a full format before install.",
+    "err_storage_full_title": "Not enough disk space",
+    "err_storage_full_desc": "Free up space on this computer and try again.",
+    "err_usb_lost_title": "USB connection lost",
+    "err_usb_disconnected_recovery": "Your {model} disconnected during the install. Reconnect it and retry.",
+    "device_default_name": "player",
+    "err_sp_wrong_model_title": "Wrong software for this player",
+    "err_sp_wrong_model": "The selected package does not match the connected player.",
+    "err_driver_missing_title": "USB driver missing",
+    "err_driver_missing_desc": "Install the MediaTek USB driver and try again.",
+    "err_attempt_timeout_title": "Connection timed out",
+    "err_sp_timeout": "The player stopped responding. Unplug it, power it off, and try again.",
+    "err_connection_failed_title": "Could not connect to player",
+    "err_sp_brom_startcmd": "The player did not answer the download handshake. Unplug it, power it off, and reconnect.",
+    "err_com_port_reboot_suggestion": "Restart the player, then try the install again.",
+    "err_checksum_stall_title": "Transfer stalled during verification",
+    "err_checksum_stall_no_sp_desc": "MTKClient stalled while verifying the transfer. Reconnect and retry.",
+    "err_checksum_stall_sp_failover": "{failed} stalled on this {model}. Try switching to {next}.",
+    "err_connection_failed_desc": "Power off the player completely before plugging it in.",
+    "err_sp_da_init_sync": "The download agent could not start. Power off the player and reconnect.",
+    "err_sp_enable_dram": "Could not prepare player memory. Check the cable and try again.",
+    "err_flash_write_failed_title": "Write failed",
+    "err_flash_write_failed_desc": "Writing to the player stopped before finishing. Reconnect and retry.",
+    "err_missing_package_files_title": "Package files missing",
+    "err_missing_package_files_desc": "The unpacked folder is missing required software files.",
+    "err_tool_unavailable_title": "Install tool unavailable",
+    "err_tool_unavailable_desc": "Install the missing flashing tool and retry.",
+    "err_auth_file_unusable_title": "Authentication file unusable",
+    "err_auth_file_unusable_desc": "Choose a valid authentication file or clear the setting.",
+    "err_code_user_cancelled": "Cancelled by user",
+    "err_code_connection_failed": "Connection failed",
+    "err_code_mtk_init_failed": "MTKClient could not start",
+    "err_code_mtk_import_failed": "MTKClient is not available",
+    "err_code_sp_not_found": "SP Flash Tool was not found",
+    "err_code_no_scatter": "Scatter file missing",
+    "err_code_missing_images": "Image files missing",
+    "err_code_internal": "Unexpected error",
+    "err_code_partition_table_invalid": "Partition table is invalid",
+    "flash_no_device": "No player detected",
+    "err_usb_title": "USB disconnected",
+}
+
+
+def _default_tr(key: str) -> str:
+    try:
+        from ..i18n import tr as _i18n_tr
+
+        text = _i18n_tr(key)
+        if text and text != key:
+            return text
+    except Exception:
+        pass
+    return _DEFAULT_TEXTS.get(key, key)
+
+
+_ERROR_CODE_KEYS = {
+    "USER_CANCELLED": "err_code_user_cancelled",
+    "CONNECTION_FAILED": "err_code_connection_failed",
+    "MTK_INIT_FAILED": "err_code_mtk_init_failed",
+    "MTK_IMPORT_FAILED": "err_code_mtk_import_failed",
+    "SP_FLASH_TOOL_NOT_FOUND": "err_code_sp_not_found",
+    "NO_SCATTER_FILE": "err_code_no_scatter",
+    "MISSING_IMAGES": "err_code_missing_images",
+    "INTERNAL_ERROR": "err_code_internal",
+    "PARTITION_TABLE_INVALID": "err_code_partition_table_invalid",
+    "ERR_ATTEMPT_TIMEOUT": "err_attempt_timeout_title",
+    "NO_DEVICE": "flash_no_device",
+    "USB_DISCONNECTED": "err_usb_title",
+}
+
+_RAW_CODE_RE = re.compile(r"^[A-Z][A-Z0-9_]{3,}$")
+
+
+def format_error_code(code, *, translate=None) -> str:
+    """Plain human description of an error code (no raw ERR_* enum in headings)."""
+    t = translate or _default_tr
+    raw = str(code or "").strip()
+    if not raw:
+        return ""
+    if is_wrong_model_error(raw):
+        return t("err_sp_wrong_model_title")
+    if re.search(r"SP_EXIT_-?\d+", raw, re.IGNORECASE):
+        return t("err_driver_missing_title")
+    key = _ERROR_CODE_KEYS.get(raw.upper())
+    if key:
+        return t(key)
+    if _RAW_CODE_RE.match(raw) or raw.upper().startswith(("ERR_", "S_", "SP_")):
+        return t("err_code_internal")
+    return raw
 
 # Tool-reported fatals. Notice/recoverable cases are exempt because the run
 # continues after them; this is the same distinction the virtual window makes.
@@ -162,12 +254,11 @@ def _default_sp_supported() -> bool:
 def parse_flash_error(value, model: str = "", *, translate=None, method_label=None, sp_supported=None):
     """Return ``(title, explanation)`` for a backend failure.
 
-    The branch order and conditions match ``flash_service.parse_flash_error``.
-    ``translate`` lets the TUI use its saved language while still sharing one
-    parser; ``method_label`` and ``sp_supported`` keep the checksum guidance
-    identical to the window.
+    Titles stay plain and human-readable with no raw ``ERR_*`` or numeric codes
+    as headings (mirroring ``src/ui/error_page.py``). ``translate`` lets the
+    TUI use its saved language while sharing one parser.
     """
-    t = translate or tr
+    t = translate or _default_tr
     raw = str(value or "").strip()
     method_label = method_label or (lambda name: {"mtk": "MTKClient", "sp": "SP Flash Tool"}.get(name, name))
     sp_supported = sp_supported or _default_sp_supported
@@ -186,20 +277,15 @@ def parse_flash_error(value, model: str = "", *, translate=None, method_label=No
             t("err_usb_disconnected_recovery").format(model=model or t("device_default_name")),
         )
     if is_wrong_model_error(raw):
-        token = _token(raw) or "MISMATCH"
-        return f"{t('err_sp_wrong_model_title')} ({token})", t("err_sp_wrong_model")
+        return t("err_sp_wrong_model_title"), t("err_sp_wrong_model")
     if re.search(r"SP_EXIT_-?\d+", raw, re.IGNORECASE):
-        token = re.search(r"SP_EXIT_-?\d+", raw, re.IGNORECASE).group(0)
-        return f"{t('err_driver_missing_title')} ({token})", t("err_driver_missing_desc")
+        return t("err_driver_missing_title"), t("err_driver_missing_desc")
     if raw.upper() == "ERR_ATTEMPT_TIMEOUT" or _TIMEOUT.search(raw):
-        token = _token(raw) or "TIMEOUT"
-        return f"{t('err_attempt_timeout_title')} ({token})", t("err_sp_timeout")
+        return t("err_attempt_timeout_title"), t("err_sp_timeout")
     if re.search(r"S_BROM_CMD_(?:STARTCMD|START|JUMP_DA)_FAIL", raw, re.IGNORECASE):
-        token = _token(raw) or "2005"
-        return f"{t('err_connection_failed_title')} ({token})", t("err_sp_brom_startcmd")
+        return t("err_connection_failed_title"), t("err_sp_brom_startcmd")
     if _CONNECT_FAIL.search(raw):
-        token = _token(raw) or "1013"
-        return f"{t('err_connection_failed_title')} ({token})", t("err_com_port_reboot_suggestion")
+        return t("err_connection_failed_title"), t("err_com_port_reboot_suggestion")
     if raw.upper() == "MTK_CHECKSUM_STALLED" or ("CHECKSUM" in raw.upper() and "STALL" in raw.upper()):
         if not sp_supported():
             return t("err_checksum_stall_title"), t("err_checksum_stall_no_sp_desc")
@@ -210,14 +296,13 @@ def parse_flash_error(value, model: str = "", *, translate=None, method_label=No
             ),
         )
     if any(k in raw.upper() for k in ("CONNECTION_FAILED", "MTK_INIT_FAILED", "CLI_START_FAILED", "HANDSHAKE")):
-        token = _token(raw) or raw.split()[0]
-        return f"{t('err_connection_failed_title')} ({token})", t("err_connection_failed_desc")
+        return t("err_connection_failed_title"), t("err_connection_failed_desc")
     if _DA_FAIL.search(raw):
-        return f"{t('install_failed_title')} ({_token(raw) or 'DA_ERROR'})", t("err_sp_da_init_sync")
+        return t("install_failed_title"), t("err_sp_da_init_sync")
     if _DRAM_FAIL.search(raw):
-        return f"{t('install_failed_title')} ({_token(raw) or '4032'})", t("err_sp_enable_dram")
+        return t("install_failed_title"), t("err_sp_enable_dram")
     if _WRITE_FAIL.search(raw):
-        return f"{t('err_flash_write_failed_title')} ({_token(raw) or 'WRITE_FAIL'})", t("err_flash_write_failed_desc")
+        return t("err_flash_write_failed_title"), t("err_flash_write_failed_desc")
     if _MISSING.search(raw):
         detail = raw.split(":", 1)[1].strip() if ":" in raw else ""
         desc = t("err_missing_package_files_desc")
@@ -226,9 +311,10 @@ def parse_flash_error(value, model: str = "", *, translate=None, method_label=No
         return t("err_tool_unavailable_title"), t("err_tool_unavailable_desc")
     if _AUTH_UNUSABLE.search(raw):
         return t("err_auth_file_unusable_title"), t("err_auth_file_unusable_desc")
-    detail = raw if len(raw) <= 40 else raw[:37] + "..."
+    if _RAW_CODE_RE.match(raw) or raw.upper().startswith(("ERR_", "S_", "SP_")):
+        return format_error_code(raw, translate=t), t("err_generic_flash_failed_desc").format(detail="")
     return (
-        f"{t('install_failed_title')} ({detail})" if detail else t("install_failed_title"),
+        t("install_failed_title"),
         t("err_generic_flash_failed_desc").format(detail=raw),
     )
 

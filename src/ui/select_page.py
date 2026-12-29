@@ -8,8 +8,9 @@ from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import QPoint, QSize, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QPixmap, QTextDocument
+from PySide6.QtGui import QPainter, QPixmap, QTextDocument
 from PySide6.QtWidgets import (
+    QBoxLayout,
     QCheckBox,
     QComboBox,
     QScrollArea,
@@ -27,6 +28,8 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QStackedWidget,
+    QStyle,
+    QStyleOptionFocusRect,
     QTextBrowser,
     QToolTip,
     QVBoxLayout,
@@ -78,6 +81,7 @@ from .widgets import (
     BatteryToast,
     Card,
     CurrentPageStack,
+    FlowLayout,
     InstallProgress,
     NoticeToast,
     UpdateModelToast,
@@ -108,6 +112,282 @@ def _network_polling_available() -> bool:
     the online listing and the local-file tab.
     """
     return os.environ.get("QT_QPA_PLATFORM") != "offscreen"
+
+
+class _DetailsLink(QLabel):
+    """A header label that opens a site when it has one.
+
+    The software name keeps the same type as before. A pointing cursor is the
+    only sign that the name is a link.
+    """
+
+    def __init__(self, text="", parent=None):
+        super().__init__(text, parent)
+        self._url = ""
+        self._keyboard_focused = False
+        from .tab_focus import TabFocusManager
+
+        TabFocusManager.ensure_installed()
+        self.setAttribute(Qt.WidgetAttribute.WA_MacShowFocusRect, False)
+        self.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+
+    def set_url(self, url: str) -> None:
+        self._url = (url or "").strip()
+        linked = self._url.lower().startswith(("http://", "https://"))
+        if not linked:
+            self._url = ""
+        self.setCursor(
+            Qt.CursorShape.PointingHandCursor if self._url else Qt.CursorShape.ArrowCursor
+        )
+        self.setFocusPolicy(
+            Qt.FocusPolicy.StrongFocus if self._url else Qt.FocusPolicy.NoFocus
+        )
+
+    def dismiss_keyboard_focus(self) -> None:
+        self._keyboard_focused = False
+        self.update()
+
+    def _open(self) -> None:
+        if self._url:
+            open_browser(self._url)
+
+    def focusInEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        from .tab_focus import TabFocusManager
+
+        reason = event.reason()
+        if (
+            self._url
+            and TabFocusManager.is_tab_active()
+            and reason
+            in (
+                Qt.FocusReason.TabFocusReason,
+                Qt.FocusReason.BacktabFocusReason,
+                Qt.FocusReason.ShortcutFocusReason,
+            )
+        ):
+            self._keyboard_focused = True
+            TabFocusManager.register_focused_widget(self)
+        else:
+            self._keyboard_focused = False
+            TabFocusManager.unregister_focused_widget(self)
+            if reason == Qt.FocusReason.MouseFocusReason:
+                self.clearFocus()
+        self.update()
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        from .tab_focus import TabFocusManager
+
+        self._keyboard_focused = False
+        TabFocusManager.unregister_focused_widget(self)
+        self.update()
+        super().focusOutEvent(event)
+
+    def enterEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        if self._keyboard_focused:
+            self._keyboard_focused = False
+            from .tab_focus import TabFocusManager
+
+            TabFocusManager.unregister_focused_widget(self)
+            self.update()
+        super().enterEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if self._keyboard_focused:
+            self._keyboard_focused = False
+            from .tab_focus import TabFocusManager
+
+            TabFocusManager.dismiss_all()
+            self.update()
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and self._url
+            and self.rect().contains(event.position().toPoint())
+        ):
+            self._open()
+        super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self, event) -> None:
+        if self._url and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self._open()
+            return
+        super().keyPressEvent(event)
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        super().paintEvent(event)
+        if (
+            not self._url
+            or not self.hasFocus()
+            or not self._keyboard_focused
+        ):
+            return
+        from .tab_focus import TabFocusManager
+
+        if not TabFocusManager.is_tab_active():
+            return
+        opt = QStyleOptionFocusRect()
+        opt.initFrom(self)
+        inset = 1 if self.pixmap() is not None and not self.pixmap().isNull() else 2
+        opt.rect = self.rect().adjusted(inset, inset, -inset, -inset)
+        painter = QPainter(self)
+        self.style().drawPrimitive(
+            QStyle.PrimitiveElement.PE_FrameFocusRect, opt, painter, self
+        )
+
+
+class _ActionIconButton(QPushButton):
+    """Compact OS-native icon action button for the firmware details header.
+
+    Transparent at rest (zero nested box clutter). Instant hover and press
+    wash, pointing cursor, keyboard activation via Enter/Space, visible focus
+    outline, and routes external URLs through ``open_browser``.
+    """
+
+    def __init__(self, symbol: str, parent=None):
+        super().__init__("", parent)
+        self._symbol = symbol
+        self._url = ""
+        self._hovered = False
+        self._pressed = False
+        self._keyboard_focused = False
+        from .tab_focus import TabFocusManager
+
+        TabFocusManager.ensure_installed()
+        self.setFixedSize(24, 24)
+        self.setFlat(True)
+        self.setAutoDefault(False)
+        self.setDefault(False)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_MacShowFocusRect, False)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setStyleSheet("")
+        self.clicked.connect(self._open)
+        self.refresh_icon()
+        self.setVisible(False)
+
+    def refresh_icon(self) -> None:
+        from PySide6.QtGui import QIcon
+
+        pix = get_symbol_pixmap(self._symbol, 14, theme_text_color().name())
+        self.setIcon(QIcon(pix) if pix is not None and not pix.isNull() else QIcon())
+        self.setIconSize(QSize(14, 14))
+
+    def set_action(self, url: str, tooltip: str) -> None:
+        clean = (url or "").strip()
+        if not clean.lower().startswith(("http://", "https://")):
+            clean = ""
+        self._url = clean
+        if clean:
+            self.setToolTip(tooltip)
+            self.setAccessibleName(tooltip)
+            self.refresh_icon()
+            self.setVisible(True)
+        else:
+            self.setToolTip("")
+            self.setAccessibleName("")
+            self.setVisible(False)
+
+    def dismiss_keyboard_focus(self) -> None:
+        self._keyboard_focused = False
+        self.update()
+
+    def _open(self) -> None:
+        if self._url:
+            open_browser(self._url)
+
+    def enterEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        self._hovered = True
+        if self._keyboard_focused:
+            self._keyboard_focused = False
+            from .tab_focus import TabFocusManager
+
+            TabFocusManager.unregister_focused_widget(self)
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        self._hovered = False
+        self._pressed = False
+        self.update()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        self._keyboard_focused = False
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._pressed = True
+        self.update()
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        self._pressed = False
+        self.update()
+        super().mouseReleaseEvent(event)
+
+    def focusInEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        from .tab_focus import TabFocusManager
+
+        reason = event.reason()
+        if TabFocusManager.is_tab_active() and reason in (
+            Qt.FocusReason.TabFocusReason,
+            Qt.FocusReason.BacktabFocusReason,
+            Qt.FocusReason.ShortcutFocusReason,
+        ):
+            self._keyboard_focused = True
+            TabFocusManager.register_focused_widget(self)
+        else:
+            self._keyboard_focused = False
+            TabFocusManager.unregister_focused_widget(self)
+        self.update()
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        from .tab_focus import TabFocusManager
+
+        self._keyboard_focused = False
+        TabFocusManager.unregister_focused_widget(self)
+        self.update()
+        super().focusOutEvent(event)
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        from PySide6.QtGui import QColor
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        try:
+            rect = self.rect()
+            dark = theme_text_color().lightness() >= 140
+            if self._pressed or self.isDown():
+                wash = QColor(255, 255, 255, 48) if dark else QColor(0, 0, 0, 28)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(wash)
+                painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 6, 6)
+            elif self._hovered or self.underMouse():
+                wash = QColor(255, 255, 255, 26) if dark else QColor(0, 0, 0, 16)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(wash)
+                painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 6, 6)
+
+            icon = self.icon()
+            if not icon.isNull():
+                sz = self.iconSize()
+                target = QPoint(
+                    (rect.width() - sz.width()) // 2,
+                    (rect.height() - sz.height()) // 2,
+                )
+                painter.drawPixmap(target, icon.pixmap(sz))
+
+            from .tab_focus import TabFocusManager
+
+            if self.hasFocus() and self._keyboard_focused and TabFocusManager.is_tab_active():
+                opt = QStyleOptionFocusRect()
+                opt.initFrom(self)
+                opt.rect = rect.adjusted(1, 1, -1, -1)
+                self.style().drawPrimitive(
+                    QStyle.PrimitiveElement.PE_FrameFocusRect, opt, painter, self
+                )
+        finally:
+            painter.end()
 
 
 class ReleasesWorker(QThread):
@@ -746,7 +1026,7 @@ class SelectPackagePage(QWidget):
         configure_scroll_area(
             self._scroll,
             horizontal=Qt.ScrollBarAlwaysOff,
-            vertical=Qt.ScrollBarAlwaysOff,
+            vertical=Qt.ScrollBarAsNeeded,
             transparent=True,
         )
         root.addWidget(self._scroll, 1)
@@ -770,7 +1050,11 @@ class SelectPackagePage(QWidget):
         label = QLabel(self._link_html(key, bold=bold))
         label.setAlignment(Qt.AlignCenter)
         label.setTextFormat(Qt.RichText)
-        label.setTextInteractionFlags(Qt.LinksAccessibleByMouse)
+        label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
+        )
+        label.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         label.setCursor(Qt.PointingHandCursor)
         label.linkActivated.connect(lambda *_: on_click())
         if not hasattr(self, "_registered_links"):
@@ -807,7 +1091,8 @@ class SelectPackagePage(QWidget):
         self._manual_local = False
         self._views.setCurrentWidget(self._online_tab)
         if (refresh or not self._release_list.count()) and not (
-            self._releases_worker is not None and self._releases_worker.isRunning()
+            callable(getattr(self._releases_worker, "isRunning", None))
+            and self._releases_worker.isRunning()
         ):
             self._on_model_changed()
 
@@ -890,6 +1175,8 @@ class SelectPackagePage(QWidget):
         filter_layout.setContentsMargins(4, 2, 4, 2)
         filter_layout.setHorizontalSpacing(8)
         filter_layout.setVerticalSpacing(6)
+        self._filter_layout = filter_layout
+        self._filter_wide_mode = None
 
         # Row 0: Brand. Only shown when slidia_manifest.xml tags releases with
         # a brand attribute; it scopes the release listing and nothing else.
@@ -899,7 +1186,14 @@ class SelectPackagePage(QWidget):
 
         self._brand_combo = QComboBox()
         self._brand_combo.setObjectName("softwareBrandFilter")
-        self._brand_combo.setMinimumWidth(80)
+        self._brand_combo.setMinimumWidth(0)
+        self._brand_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self._brand_combo.setMinimumContentsLength(6)
+        self._brand_combo.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         self._brand_combo.currentIndexChanged.connect(self._on_brand_changed)
         filter_layout.addWidget(self._brand_combo, 0, 1)
 
@@ -910,7 +1204,14 @@ class SelectPackagePage(QWidget):
 
         self._model_combo = QComboBox()
         self._model_combo.setObjectName("softwareModelFilter")
-        self._model_combo.setMinimumWidth(80)
+        self._model_combo.setMinimumWidth(0)
+        self._model_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self._model_combo.setMinimumContentsLength(6)
+        self._model_combo.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         self.refresh_models()
         self._model_combo.currentTextChanged.connect(self._on_model_changed)
         filter_layout.addWidget(self._model_combo, 1, 1)
@@ -926,10 +1227,11 @@ class SelectPackagePage(QWidget):
         self._type_combo.currentIndexChanged.connect(self._on_type_changed)
 
         self._type_field = QWidget()
+        self._type_field.setMinimumWidth(0)
         type_row = QHBoxLayout(self._type_field)
         type_row.setContentsMargins(0, 0, 0, 0)
         type_row.setSpacing(6)
-        self._type_combo.setFixedWidth(58)
+        self._fit_type_combo_width()
         type_row.addWidget(self._type_combo, 0, Qt.AlignVCenter)
         self._type_help_icon = _TypeInfoMark(self._type_field)
         self._type_help_icon.setObjectName("typeHelpIcon")
@@ -942,6 +1244,10 @@ class SelectPackagePage(QWidget):
         self._type_help_hint_btn = QPushButton(self._type_field)
         self._type_help_hint_btn.setObjectName("typeHelpHint")
         self._type_help_hint_btn.setFlat(True)
+        self._type_help_hint_btn.setMinimumWidth(0)
+        self._type_help_hint_btn.setSizePolicy(
+            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed
+        )
         self._type_help_hint_btn.setCursor(Qt.PointingHandCursor)
         self._type_help_hint_btn.setStyleSheet(
             "text-align: left; padding: 0; margin: 0; background: transparent; border: none; font-size: 13px; color: palette(window-text);"
@@ -959,14 +1265,25 @@ class SelectPackagePage(QWidget):
 
         self._software_combo = QComboBox()
         self._software_combo.setObjectName("softwareReleaseFilter")
-        self._software_combo.setMinimumWidth(120)
+        self._software_combo.setMinimumWidth(0)
+        self._software_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self._software_combo.setMinimumContentsLength(8)
+        self._software_combo.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
+        if self._software_combo.view() is not None:
+            self._software_combo.view().setMinimumWidth(180)
         self._software_combo.currentTextChanged.connect(self._on_software_changed)
         filter_layout.addWidget(self._software_combo, 2, 1, 1, 2)
 
         self._refresh_btn = QPushButton(tr("sel_refresh"))
+        self._refresh_btn.setMinimumWidth(0)
         self._refresh_btn.setToolTip(tr("sel_refresh_tooltip"))
         self._refresh_btn.clicked.connect(self._refresh_everything)
         filter_layout.addWidget(self._refresh_btn, 2, 3)
+        self._adopt_glass_controls()
 
         # The Keep Data note is intentionally not shown on the Select Software
         # screen; appropriate guidance is shown during the install phase.
@@ -1031,11 +1348,14 @@ class SelectPackagePage(QWidget):
         NoticeService.instance().fetch_async()
 
         # ── Split Content: Left = Packages + Install; Right = Status + Notes ──
-        split = QHBoxLayout()
+        split = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         split.setSpacing(10)
+        self._split_layout = split
+        self._split_stacked_mode = None
 
         # Left panel: Available System Software
         self._pkg_group = Card("sel_available_software")
+        self._pkg_group.setMinimumWidth(0)
         # Busy bar on the title row while the manifest refreshes in the background;
         # the cached list stays usable underneath it.
         self._manifest_throbber = QProgressBar()
@@ -1098,6 +1418,7 @@ class SelectPackagePage(QWidget):
         pkg_layout.addWidget(self._download_bar)
 
         self._install_btn = QPushButton(tr("sel_install"))
+        self._install_btn.setMinimumWidth(0)
         self._install_btn.setIcon(self._install_restore_icon())
         self._install_btn.setDefault(True)
         self._install_btn.setAutoDefault(True)
@@ -1106,6 +1427,7 @@ class SelectPackagePage(QWidget):
         self._install_btn.setToolTip(tr("sel_install_tooltip_generic"))
         self._install_btn.clicked.connect(self._on_install)
         pkg_layout.addWidget(self._install_btn)
+        self._adopt_glass_controls()
 
         # The way into the local-file screen. A link, not a button: it is a
         # navigation affordance, and the primary action above stays the only
@@ -1113,6 +1435,8 @@ class SelectPackagePage(QWidget):
         self._install_from_file_link = self._make_link(
             "sel_install_from_file", self._show_local_view, bold=False
         )
+        self._install_from_file_link.setWordWrap(True)
+        self._install_from_file_link.setMinimumWidth(0)
         pkg_layout.addWidget(self._install_from_file_link)
         # The card is as tall as the notes column beside it, so the slack has
         # to go *after* the link: a plain label would otherwise grow to take
@@ -1130,11 +1454,13 @@ class SelectPackagePage(QWidget):
 
         # Right panel: Status and Notes
         right_panel = QWidget()
+        right_panel.setMinimumWidth(0)
         right_layout = QVBoxLayout(right_panel)
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.setSpacing(8)
 
         self._notes_group = Card()
+        self._notes_group.setMinimumWidth(0)
         notes_l = QVBoxLayout()
         notes_l.setContentsMargins(0, 0, 0, 0)
         notes_l.setSpacing(4)
@@ -1149,16 +1475,78 @@ class SelectPackagePage(QWidget):
         details_text = QVBoxLayout()
         details_text.setContentsMargins(0, 0, 0, 0)
         details_text.setSpacing(0)
-        self._details_name = QLabel("")
+        self._details_name = _DetailsLink("")
+        self._details_name.setMinimumWidth(0)
         self._details_name.setStyleSheet(
             "font-size: 13px; font-weight: 600; color: palette(window-text); border: none;"
         )
+        self._details_bug_btn = _ActionIconButton("bug")
+        self._details_bug_btn.setObjectName("fwActionBug")
+        self._details_chat_btn = _ActionIconButton("chat")
+        self._details_chat_btn.setObjectName("fwActionChat")
+        self._details_site_btn = _ActionIconButton("website")
+        self._details_site_btn.setObjectName("fwActionWebsite")
+        self._details_author_btn = _ActionIconButton("author")
+        self._details_author_btn.setObjectName("fwActionAuthor")
+        self._details_title_row = QWidget()
+        self._details_title_row.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
+        title_actions = FlowLayout(self._details_title_row, margin=0, spacing=4)
+        title_actions.addWidget(self._details_name)
+        for action_btn in (
+            self._details_bug_btn,
+            self._details_chat_btn,
+            self._details_site_btn,
+            self._details_author_btn,
+        ):
+            title_actions.addWidget(action_btn)
+
         self._details_version = QLabel("")
         self._details_version.setStyleSheet(
             "font-size: 12px; color: palette(window-text); border: none;"
         )
-        details_text.addWidget(self._details_name)
-        details_text.addWidget(self._details_version)
+        self._details_by = QLabel("")
+        self._details_by.setStyleSheet(
+            "font-size: 12px; color: palette(window-text); border: none;"
+        )
+        self._details_author = _DetailsLink("")
+        self._details_author.setStyleSheet(
+            "font-size: 12px; color: palette(window-text); border: none;"
+        )
+        self._details_author_globe = _DetailsLink("")
+        self._details_author_globe.setFixedSize(14, 14)
+        self._details_meta = QWidget()
+        self._details_meta.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
+
+        class _MetaFlowLayout(FlowLayout):
+            def sizeHint(self_layout):
+                hint = super().sizeHint()
+                margins = self_layout.contentsMargins()
+                row_w = margins.left() + margins.right()
+                visible = 0
+                for item in self_layout._items:
+                    w = item.widget()
+                    if w is not None and w.isHidden():
+                        continue
+                    item_w = item.sizeHint().width()
+                    if item_w > 0:
+                        if visible:
+                            row_w += self_layout._spacing
+                        row_w += item_w
+                        visible += 1
+                return QSize(max(hint.width(), row_w), hint.height())
+
+        meta = _MetaFlowLayout(self._details_meta, margin=0, spacing=6)
+        meta.addWidget(self._details_version)
+        meta.addWidget(self._details_by)
+        meta.addWidget(self._details_author)
+        meta.addWidget(self._details_author_globe)
+        details_text.addWidget(self._details_title_row)
+        details_text.addWidget(self._details_meta)
+        self._clear_details_credits()
         details_row.addLayout(details_text, 1)
         self._details_header = QWidget()
         self._details_header.setLayout(details_row)
@@ -1171,11 +1559,25 @@ class SelectPackagePage(QWidget):
         self._details_version.setAutoFillBackground(False)
         self._details_version.setAttribute(Qt.WA_TranslucentBackground, False)
         self._details_version.setAttribute(Qt.WA_NoSystemBackground, True)
+        for credit in (
+            self._details_meta,
+            self._details_by,
+            self._details_author,
+            self._details_author_globe,
+        ):
+            credit.setAutoFillBackground(False)
+            credit.setAttribute(Qt.WA_TranslucentBackground, False)
+            credit.setAttribute(Qt.WA_NoSystemBackground, True)
         self._details_header.setVisible(False)
         from .surfaces import clear_glass_plate
         clear_glass_plate(self._details_header)
+        clear_glass_plate(self._details_title_row)
         clear_glass_plate(self._details_name)
         clear_glass_plate(self._details_version)
+        clear_glass_plate(self._details_meta)
+        clear_glass_plate(self._details_by)
+        clear_glass_plate(self._details_author)
+        clear_glass_plate(self._details_author_globe)
         clear_glass_plate(self._details_icon)
         notes_l.addWidget(self._details_header)
 
@@ -1230,7 +1632,11 @@ class SelectPackagePage(QWidget):
             "color: palette(window-text); font-size: 11px; margin-top: 4px; background: transparent;"
         )
         self._translate_label.setTextFormat(Qt.RichText)
-        self._translate_label.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        self._translate_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
+        )
+        self._translate_label.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self._translate_label.linkActivated.connect(self._on_translate_link_clicked)
         self._translate_label.setVisible(False)
         notes_l.addWidget(self._translate_label)
@@ -1240,7 +1646,11 @@ class SelectPackagePage(QWidget):
         self._see_more_label.setAlignment(Qt.AlignCenter)
         self._see_more_label.setStyleSheet("font-size: 11px; margin-top: 2px; background: transparent;")
         self._see_more_label.setTextFormat(Qt.RichText)
-        self._see_more_label.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        self._see_more_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
+        )
+        self._see_more_label.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self._see_more_label.setOpenExternalLinks(False)
         self._see_more_label.linkActivated.connect(self._on_see_more_clicked)
         self._see_more_label.setVisible(False)
@@ -1252,6 +1662,7 @@ class SelectPackagePage(QWidget):
 
         split.addWidget(right_panel, 6)
         layout.addLayout(split, 1)
+        self._relayout_responsive(self.width())
         return page
 
     def _set_notes_content(self, html_text: str):
@@ -1286,6 +1697,7 @@ class SelectPackagePage(QWidget):
         row = QHBoxLayout()
         self._path_edit = QLineEdit()
         self._path_edit.setReadOnly(True)
+        self._path_edit.setMinimumWidth(0)
         self._path_edit.setPlaceholderText(tr("sel_placeholder"))
         self._browse_btn = QPushButton(tr("sel_browse"))
         self._browse_btn.setIcon(self._button_icon("file", 16))
@@ -1400,6 +1812,7 @@ class SelectPackagePage(QWidget):
         self._start_btn.setEnabled(False)
         self._start_btn.clicked.connect(self._on_start_flash)
         grp_l.addWidget(self._start_btn)
+        self._adopt_glass_controls()
 
         # ...and the way back to the catalogue list. Same weight as the file
         # link above: both are secondary navigation, and the primary action is
@@ -1407,6 +1820,8 @@ class SelectPackagePage(QWidget):
         self._install_online_link = self._make_link(
             "sel_install_online", self._show_online_view, bold=False
         )
+        self._install_online_link.setWordWrap(True)
+        self._install_online_link.setMinimumWidth(0)
         self._install_online_link.setSizePolicy(
             QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed
         )
@@ -1988,6 +2403,7 @@ class SelectPackagePage(QWidget):
         #     self._keep_data_note.setText(tr("sel_keep_data_incompatible"))
         self._refresh_btn.setText(tr("sel_refresh"))
         self._install_btn.setText(tr("sel_install"))
+        self._sync_glass_controls()
         if self._current_selected_rel:
             lbl = self._current_selected_rel.get("name") or catalog.release_effective_tag(self._current_selected_rel) or self._current_selected_rel.get("tag_name") or ""
             self._install_btn.setToolTip(tr("sel_install_tooltip").format(lbl=lbl))
@@ -2023,11 +2439,13 @@ class SelectPackagePage(QWidget):
             if is_mediatek_installer() or self._installer_mode:
                 self._local_rockbox_themes_cb.setVisible(False)
         self._start_btn.setText(tr("sel_btn_start"))
+        self._sync_glass_controls()
         self._apply_online_banner()
         self._apply_local_banner()
         self._type_combo.setItemText(0, tr("sel_type_a"))
         if self._type_combo.count() > 1:
             self._type_combo.setItemText(1, tr("sel_type_b"))
+        self._fit_type_combo_width()
         if hasattr(self, "_type_help_hint_btn"):
             model = self.current_model() or "Y1"
             self._type_help_hint_btn.setText(tr("sel_type_what_type_fmt").format(model=model))
@@ -2064,6 +2482,11 @@ class SelectPackagePage(QWidget):
                 self._current_selected_rel,
                 getattr(self, "_details_package", None) or self._package_for_selection(),
             )
+        elif getattr(self, "_details_header", None) is not None and self._details_header.isVisible():
+            self._apply_details_credits(
+                getattr(self, "_details_package", None),
+                rel=getattr(self, "_current_selected_rel", None),
+            )
         self._update_translate_link()
         if hasattr(self, "_registered_links"):
             for label, key, bold in self._registered_links:
@@ -2093,8 +2516,16 @@ class SelectPackagePage(QWidget):
         if hasattr(self, "_details_header"):
             from .surfaces import clear_glass_plate
             clear_glass_plate(self._details_header)
+            if hasattr(self, "_details_title_row"):
+                clear_glass_plate(self._details_title_row)
             clear_glass_plate(self._details_name)
             clear_glass_plate(self._details_version)
+            clear_glass_plate(self._details_meta)
+            clear_glass_plate(self._details_by)
+            clear_glass_plate(self._details_author)
+            clear_glass_plate(self._details_author_globe)
+            self._refresh_details_globe()
+            self._refresh_details_action_icons()
         if hasattr(self, "_registered_links"):
             for label, key, bold in self._registered_links:
                 label.setText(self._link_html(key, bold=bold))
@@ -2116,6 +2547,7 @@ class SelectPackagePage(QWidget):
             self._browse_folder_btn.setIcon(self._button_icon("folder", 16))
         if hasattr(self, "_start_btn"):
             self._start_btn.setIcon(self._install_restore_icon())
+        self._sync_glass_controls()
         for attr, symbol, size in (
             ("_browse_da_btn", "file", 16),
             ("_clear_da_btn", "cancel", 12),
@@ -2303,6 +2735,12 @@ class SelectPackagePage(QWidget):
 
         model = (self.current_model() or "").strip().upper()
         return model in DEVICE_MODEL_TYPES
+
+    def _fit_type_combo_width(self) -> None:
+        combo = getattr(self, "_type_combo", None)
+        if combo is None:
+            return
+        combo.setFixedWidth(max(68, int(combo.sizeHint().width())))
 
     def _update_type_filter_visibility(self, loaded_releases=None) -> None:
         """Show the hardware type filter only for devices that have multiple types."""
@@ -2641,7 +3079,7 @@ class SelectPackagePage(QWidget):
             self._set_online_banner("sel_no_release")
             return
         old = self._releases_worker
-        if old is not None and old.isRunning():
+        if callable(getattr(old, "isRunning", None)) and old.isRunning():
             try:
                 old.finished.disconnect()
             except Exception:
@@ -2687,7 +3125,7 @@ class SelectPackagePage(QWidget):
         try:
             from ..manifest import ManifestWorker
             old = getattr(self, "_manifest_worker", None)
-            if old is not None and old.isRunning():
+            if callable(getattr(old, "isRunning", None)) and old.isRunning():
                 try:
                     old.finished.disconnect()
                 except Exception:
@@ -2761,7 +3199,7 @@ class SelectPackagePage(QWidget):
         if getattr(self, "_download_worker", None) is not None:
             return False
         worker = getattr(self, "_releases_worker", None)
-        return worker is None or not worker.isRunning()
+        return not (callable(getattr(worker, "isRunning", None)) and worker.isRunning())
 
     def _refresh_releases_keep_selection(self, force_refresh=False):
         """Re-list releases after a refresh, keeping the chosen release and scroll."""
@@ -2906,10 +3344,15 @@ class SelectPackagePage(QWidget):
         if hasattr(self, "_notes_group") and self._notes_group.isVisible():
             min_notes = self.minimum_notes_height()
             min_pkg = self.minimum_install_height() if hasattr(self, "_pkg_group") else min_notes
-            card_floor = max(min_notes, min_pkg)
-            self._notes_group.setMinimumHeight(card_floor)
-            if hasattr(self, "_pkg_group"):
-                self._pkg_group.setMinimumHeight(card_floor)
+            if getattr(self, "_split_stacked_mode", False):
+                self._notes_group.setMinimumHeight(min_notes)
+                if hasattr(self, "_pkg_group"):
+                    self._pkg_group.setMinimumHeight(min_pkg)
+            else:
+                card_floor = max(min_notes, min_pkg)
+                self._notes_group.setMinimumHeight(card_floor)
+                if hasattr(self, "_pkg_group"):
+                    self._pkg_group.setMinimumHeight(card_floor)
 
             header_h = (
                 self._details_header.sizeHint().height()
@@ -2956,18 +3399,7 @@ class SelectPackagePage(QWidget):
         return hint_h
 
     def content_width_hint(self) -> int:
-        """Width the two cards need side by side, so neither is cut off.
-
-        The page is a scroll area, so its own hint describes the *viewport*
-        rather than the cards inside it. Without this the window kept a width
-        narrower than the split needs: the notes card ran past the right edge
-        and a horizontal bar appeared under the cards.
-
-        The preferred width is asked for, not the minimum: at the minimum the
-        two columns are squeezed until the release note wraps in a sliver. A
-        note reports an ideal width that grows with its text, so it is capped
-        — past that the note wraps instead of widening the window.
-        """
+        """Minimum width the page needs after responsive filter/split stacking."""
         content = getattr(self, "_scroll_content", None)
         if content is None:
             return int(self.minimumSizeHint().width())
@@ -2978,25 +3410,92 @@ class SelectPackagePage(QWidget):
         margins = layout.contentsMargins() if layout is not None else None
         padding = (margins.left() + margins.right()) if margins is not None else 0
         frame = 2 * int(self._scroll.frameWidth()) if hasattr(self, "_scroll") else 0
-        preferred = max(
-            int(content.sizeHint().width()), int(content.minimumSizeHint().width())
-        )
-        return min(preferred, self.CONTENT_WIDTH_CAP) + padding + frame
+        minimum = int(content.minimumSizeHint().width())
+        return min(minimum, self.CONTENT_WIDTH_CAP) + padding + frame
+
+    def _relayout_responsive(self, page_width: int) -> None:
+        """Reflow filter grid (< 520 px) and split cards (< 540 px) without clipping."""
+        w = int(page_width)
+        wide_filters = w <= 0 or w >= 520
+        fl = getattr(self, "_filter_layout", None)
+        changed = False
+        if fl is not None and wide_filters != getattr(self, "_filter_wide_mode", None):
+            changed = True
+            self._filter_wide_mode = wide_filters
+            for widget in (
+                self._brand_label,
+                self._brand_combo,
+                self._model_label,
+                self._model_combo,
+                self._type_label,
+                self._type_field,
+                self._software_label,
+                self._software_combo,
+                self._refresh_btn,
+            ):
+                fl.removeWidget(widget)
+            if wide_filters:
+                fl.addWidget(self._brand_label, 0, 0)
+                fl.addWidget(self._brand_combo, 0, 1)
+                fl.addWidget(self._model_label, 1, 0)
+                fl.addWidget(self._model_combo, 1, 1)
+                fl.addWidget(self._type_label, 1, 2)
+                fl.addWidget(self._type_field, 1, 3)
+                fl.addWidget(self._software_label, 2, 0)
+                fl.addWidget(self._software_combo, 2, 1, 1, 2)
+                fl.addWidget(self._refresh_btn, 2, 3)
+                fl.setColumnStretch(0, 0)
+                fl.setColumnStretch(1, 1)
+                fl.setColumnStretch(2, 0)
+                fl.setColumnStretch(3, 1)
+            else:
+                fl.addWidget(self._brand_label, 0, 0)
+                fl.addWidget(self._brand_combo, 0, 1)
+                fl.addWidget(self._model_label, 1, 0)
+                fl.addWidget(self._model_combo, 1, 1)
+                fl.addWidget(self._type_label, 2, 0)
+                fl.addWidget(self._type_field, 2, 1)
+                fl.addWidget(self._software_label, 3, 0)
+                fl.addWidget(self._software_combo, 3, 1)
+                fl.addWidget(self._refresh_btn, 4, 0, 1, 2)
+                fl.setColumnStretch(0, 0)
+                fl.setColumnStretch(1, 1)
+                fl.setColumnStretch(2, 0)
+                fl.setColumnStretch(3, 0)
+            fl.activate()
+
+        stacked = 0 < w < 540
+        split = getattr(self, "_split_layout", None)
+        if split is not None and stacked != getattr(self, "_split_stacked_mode", None):
+            changed = True
+            self._split_stacked_mode = stacked
+            split.setDirection(
+                QBoxLayout.Direction.TopToBottom
+                if stacked
+                else QBoxLayout.Direction.LeftToRight
+            )
+            split.activate()
+
+        if changed:
+            content = getattr(self, "_scroll_content", None)
+            if content is not None and content.layout() is not None:
+                self._invalidate_layout_tree(content.layout())
+                content.layout().activate()
+
+    def resizeEvent(self, event):  # noqa: N802 (Qt naming)
+        super().resizeEvent(event)
+        self._relayout_responsive(self.width())
 
     #: Widest the catalogue asks the window to be for its cards.
     CONTENT_WIDTH_CAP = 900
 
     @staticmethod
     def _invalidate_layout_tree(layout) -> None:
-        """Recursively clear cached hint/size data for a layout subtree."""
-        try:
-            layout.invalidate()
-        except Exception:
-            return
+        """Recursively clear cached hint/size data bottom-up for a layout subtree."""
         try:
             count = layout.count()
         except Exception:
-            return
+            count = 0
         for i in range(count):
             try:
                 item = layout.itemAt(i)
@@ -3004,22 +3503,32 @@ class SelectPackagePage(QWidget):
                 continue
             if item is None:
                 continue
+            widget = None
             try:
                 child = item.layout()
             except Exception:
-                continue
+                child = None
             if child is None:
                 try:
                     widget = item.widget()
                 except Exception:
-                    continue
+                    widget = None
                 if widget is not None:
                     try:
                         child = widget.layout()
                     except Exception:
-                        continue
+                        child = None
             if child is not None:
                 SelectPackagePage._invalidate_layout_tree(child)
+            if widget is not None:
+                try:
+                    widget.updateGeometry()
+                except Exception:
+                    pass
+        try:
+            layout.invalidate()
+        except Exception:
+            return
 
     def _on_releases_loaded(self, releases, error):
         if error:
@@ -3235,6 +3744,7 @@ class SelectPackagePage(QWidget):
 
     def _on_release_selected(self, current, _prev):
         self._install_btn.setEnabled(current is not None)
+        self._sync_glass_controls()
         if current is None:
             self._current_selected_rel = None
         if current is not None:
@@ -3261,7 +3771,17 @@ class SelectPackagePage(QWidget):
             self._refresh_manifest_for_selection()
             self._is_translated = False
             self._is_translating = False
+            prev_tag = getattr(self, "_last_faded_rel_tag", None)
+            new_tag = str(rel.get("tag_name") or "")
             self._set_notes_content(self._render_release_notes(rel, as_html=True))
+            if prev_tag is not None and new_tag != prev_tag and hasattr(self, "_notes"):
+                try:
+                    from .motion import DURATION_SWAP_MS, fade_in_widget
+
+                    fade_in_widget(self._notes, duration_ms=DURATION_SWAP_MS)
+                except Exception:
+                    pass
+            self._last_faded_rel_tag = new_tag
             self._set_details_header(rel, self._details_package)
             listed = getattr(self, "_listed_releases", None) or [rel]
             self._start_icon_job(listed, priority_tag=str(rel.get("tag_name") or ""))
@@ -3406,6 +3926,29 @@ class SelectPackagePage(QWidget):
         # The tracked install changes when an install finishes; the note is
         # about that record as much as about the dropdown.
         self._update_keep_data_note()
+        self._adopt_glass_controls()
+
+    def _adopt_glass_controls(self) -> None:
+        """On macOS 26+, draw the primary catalogue buttons as Liquid Glass."""
+        if sys.platform != "darwin":
+            return
+        from .native_controls import adopt_glass_push_button
+
+        # Refresh stays a standard QPushButton so QMacStyle can draw it.
+        # The primary Install / Start actions take the Liquid Glass bezel.
+        adopt_glass_push_button(getattr(self, "_install_btn", None), prominent=True)
+        adopt_glass_push_button(getattr(self, "_start_btn", None), prominent=True)
+
+    def _sync_glass_controls(self) -> None:
+        from .native_controls import (
+            liquid_glass_controls_available,
+            sync_glass_push_button,
+        )
+
+        if liquid_glass_controls_available():
+            self._adopt_glass_controls()
+        for name in ("_refresh_btn", "_install_btn", "_start_btn"):
+            sync_glass_push_button(getattr(self, name, None))
 
     def _update_see_more_link(self):
         rel = self._current_selected_rel
@@ -3912,7 +4455,7 @@ class SelectPackagePage(QWidget):
         self.download_finished.emit(ok, str(result))
         if not ok:
             self._download_status_key = ""
-            self._say(f"{tr('sel_download_failed')} \u2014 {result}", 15000)
+            self._say(f"{tr('sel_download_failed')}: {result}", 15000)
             self._install_btn.setEnabled(True)
             return
         eff_model = getattr(self, "_current_package_model", "") or self.current_model()
@@ -4010,7 +4553,7 @@ class SelectPackagePage(QWidget):
                     self._multiple_scatters_message(),
                 )
             else:
-                self._say(f"{tr('sel_prepare_failed')} \u2014 {err}", 15000)
+                self._say(f"{tr('sel_prepare_failed')}: {err}", 15000)
             self._install_btn.setEnabled(True)
             self.prep_finished.emit(False)
             return
@@ -4070,7 +4613,7 @@ class SelectPackagePage(QWidget):
                     tr("sel_multiple_scatters_error"),
                 )
             else:
-                self._local_status.setText(f"{tr('sel_prepare_failed')} \u2014 {err}")
+                self._local_status.setText(f"{tr('sel_prepare_failed')}: {err}")
             return
         self._local_status_key = "sel_prepare_done"
         self._local_status.setText(tr("sel_prepare_done"))
@@ -4297,7 +4840,9 @@ class SelectPackagePage(QWidget):
             except Exception:
                 pass
         self._details_name.setText(name)
+        self._details_name.set_url("")
         self._details_version.setText(pkg.version or "")
+        self._clear_details_credits()
         seal_updating_text(self._details_name)
         seal_updating_text(self._details_version)
         pix = QPixmap()
@@ -4745,6 +5290,109 @@ class SelectPackagePage(QWidget):
             pass
         return catalog.post_install_urls_for(*candidates)
 
+    def _clear_details_credits(self) -> None:
+        self._details_by.setText("")
+        self._details_by.setVisible(False)
+        self._details_author.setText("")
+        self._details_author.set_url("")
+        self._details_author.setVisible(False)
+        self._details_author_globe.set_url("")
+        self._details_author_globe.clear()
+        self._details_author_globe.setVisible(False)
+        for attr in (
+            "_details_bug_btn",
+            "_details_chat_btn",
+            "_details_site_btn",
+            "_details_author_btn",
+        ):
+            btn = getattr(self, attr, None)
+            if btn is not None:
+                btn.set_action("", "")
+
+    def _refresh_details_action_icons(self) -> None:
+        for attr in (
+            "_details_bug_btn",
+            "_details_chat_btn",
+            "_details_site_btn",
+            "_details_author_btn",
+        ):
+            btn = getattr(self, attr, None)
+            if btn is not None:
+                btn.refresh_icon()
+
+    def _refresh_details_globe(self) -> None:
+        if not getattr(self, "_details_author_globe", None):
+            return
+        if not self._details_author_globe.isVisible():
+            return
+        from .icons import get_symbol_pixmap
+
+        pix = get_symbol_pixmap("globe", 12, theme_text_color().name())
+        self._details_author_globe.setPixmap(pix)
+
+    def _apply_details_credits(self, package, rel=None) -> None:
+        """Title opens the project site; 4 header icon actions link issues, chat, site, and author."""
+        from ..manifest import (
+            author_display_name,
+            author_profile_url,
+            firmware_chat_url,
+            firmware_issues_url,
+            firmware_website_url,
+            software_site_url,
+        )
+
+        site = software_site_url(package)
+        website_url = firmware_website_url(package)
+        issues_url = firmware_issues_url(package, rel=rel)
+        chat_url = firmware_chat_url(package)
+        author = author_display_name(package, rel=rel)
+        author_url = author_profile_url(package, rel=rel)
+        self._details_name.set_url(site)
+        if site:
+            self._details_name.setAccessibleName(self._details_name.text())
+            self._details_name.setToolTip(site)
+        else:
+            self._details_name.setToolTip("")
+
+        if hasattr(self, "_details_bug_btn"):
+            self._details_bug_btn.set_action(issues_url, tr("fw_action_report_issue"))
+        if hasattr(self, "_details_chat_btn"):
+            self._details_chat_btn.set_action(chat_url, tr("fw_action_get_help"))
+        if hasattr(self, "_details_site_btn"):
+            self._details_site_btn.set_action(website_url, tr("fw_action_open_website"))
+        if hasattr(self, "_details_author_btn"):
+            self._details_author_btn.set_action(author_url, tr("fw_action_view_author"))
+
+        if not author:
+            self._details_by.setText("")
+            self._details_by.setVisible(False)
+            self._details_author.setText("")
+            self._details_author.set_url("")
+            self._details_author.setVisible(False)
+            self._details_author_globe.set_url("")
+            self._details_author_globe.clear()
+            self._details_author_globe.setVisible(False)
+            return
+        self._details_by.setText(tr("author_by"))
+        self._details_by.setVisible(True)
+        self._details_author.setText(author)
+        self._details_author.setVisible(True)
+        linked = author_url.lower().startswith(("http://", "https://"))
+        self._details_author.set_url(author_url if linked else "")
+        self._details_author.setAccessibleName(author)
+        if linked:
+            self._details_author.setToolTip(author_url)
+            self._details_author_globe.set_url(author_url)
+            self._details_author_globe.setVisible(True)
+            self._details_author_globe.setAccessibleName(author)
+            self._details_author_globe.setToolTip(author_url)
+            self._refresh_details_globe()
+        else:
+            self._details_author.setToolTip("")
+            self._details_author_globe.set_url("")
+            self._details_author_globe.clear()
+            self._details_author_globe.setVisible(False)
+
     def _set_details_header(self, rel, package) -> None:
         """Icon, software name, and the same version string as the release list."""
         self._details_package = package
@@ -4754,7 +5402,9 @@ class SelectPackagePage(QWidget):
         if not rel:
             self._details_header.setVisible(False)
             self._details_name.setText("")
+            self._details_name.set_url("")
             self._details_version.setText("")
+            self._clear_details_credits()
             return
         raw_name = package.name if package is not None and getattr(package, "name", "") else self.current_software()
         name = display_software_name(raw_name)
@@ -4765,9 +5415,12 @@ class SelectPackagePage(QWidget):
         )
         self._details_name.setText(name or "")
         self._details_version.setText(version or "")
+        self._apply_details_credits(package, rel=rel)
         from .surfaces import seal_updating_text
         seal_updating_text(self._details_name)
         seal_updating_text(self._details_version)
+        seal_updating_text(self._details_by)
+        seal_updating_text(self._details_author)
         from .dark import is_dark
         from .release_icon import cached_icon_pixmap
         from ..release_icons import (

@@ -23,8 +23,12 @@ from datetime import date, datetime
 from pathlib import Path
 
 from . import catalog
-from .catalog import Package
-from .controls import segment
+from .catalog import (
+    Package,
+    author_display_name,
+    firmware_action_links,
+)
+from .controls import hit_page, parse_mouse_event, segment
 from .releases import (
     ReleaseRow,
     brand_names,
@@ -408,10 +412,297 @@ def failover_text(kind: str, detail: str = "") -> str:
     return messages.get(kind, detail or kind).strip()
 
 
+def _local_interstitial_url(url: str) -> str:
+    """Qt/Py3.9-safe mirror of ``src.browser.interstitial_url``."""
+    from urllib.parse import quote, urlsplit
+
+    raw = str(url or "").strip()
+    parts = urlsplit(raw)
+    if parts.scheme not in ("http", "https"):
+        return raw
+    if re.search(r"(?<![a-z])(?:payment|login|o?auth(?:enticate|orize|orization)?)(?![a-z])", raw.lower()):
+        return raw
+    host = (parts.hostname or "").lower()
+    if host in ("innioasis.app", "localhost", "127.0.0.1") or host.endswith(".innioasis.app"):
+        return raw
+    path = (parts.path or "").lower()
+    if any(
+        path.endswith(suffix)
+        for suffix in (".zip", ".7z", ".tar", ".gz", ".tgz", ".dmg", ".exe", ".msi", ".apk", ".img", ".bin", ".iso", ".pkg", ".theme", ".rbtheme")
+    ):
+        return raw
+    donation_hosts = ("ko-fi.com", "buymeacoffee.com", "boosty.to", "paypal.me", "patreon.com", "revolut.me")
+    page = "donate.html" if any(host == item or host.endswith("." + item) for item in donation_hosts) else "leaving.html"
+    return "https://innioasis.app/" + page + "?from=updater-ce&to=" + quote(raw, safe="")
+
+
+def interstitial_redirect(url: str) -> str:
+    """Route external links through ``innioasis.app/leaving.html`` via ``src.browser``."""
+    raw = str(url or "").strip()
+    if not raw:
+        return ""
+    try:
+        from ..browser import interstitial_url
+
+        return interstitial_url(raw)
+    except Exception:
+        return _local_interstitial_url(raw)
+
+
+def _is_headless_terminal() -> bool:
+    if os.environ.get("INNIOASIS_HEADLESS") == "1":
+        return True
+    if sys.platform.startswith("linux"):
+        return not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY")
+    return False
+
+
+def open_external_url(url: str, *, headless: bool | None = None) -> tuple[bool, str]:
+    """Open an external URL via shared ``src.browser.open_browser``.
+
+    In headless terminals, returns ``(False, routed_url)`` so the CLI/TUI can
+    print the clean redirected URL instead of trying to launch a GUI browser.
+    """
+    routed = interstitial_redirect(url)
+    if not routed:
+        return False, ""
+    if headless is None:
+        headless = _is_headless_terminal()
+    if headless:
+        return False, routed
+    try:
+        from ..browser import open_browser
+
+        if open_browser(url):
+            return True, routed
+    except Exception:
+        pass
+    try:
+        import webbrowser
+
+        if webbrowser.open(routed):
+            return True, routed
+    except Exception:
+        pass
+    return False, routed
+
+
+def firmware_action_urls(state: BrowseState) -> dict[str, str]:
+    """Map action id (``bug``, ``chat``, ``website``, ``author``) to URL."""
+    row = activate(state.releases, state.index) if state.releases else None
+    rel = {"html_url": row.html_url, "tag_name": row.tag, "name": row.name} if row else None
+    return {
+        item["id"]: item["url"]
+        for item in firmware_action_links(state.package, rel=rel)
+    }
+
+
+HANDOFF_FIELDS = (
+    "brand",
+    "model",
+    "hardware_type",
+    "software",
+    "package_id",
+    "release_tag",
+    "active_view",
+    "keep_data",
+    "language",
+    "reason",
+    "updated_at",
+)
+
+_GUI_VIEW_MAP = {
+    "0": "software",
+    "select": "software",
+    "software": "software",
+    "1": "software",
+    "flash": "software",
+    "2": "software",
+    "error": "software",
+    "3": "software",
+    "retry": "software",
+    "4": "settings",
+    "settings": "settings",
+    "5": "menu",
+    "diagnostics": "menu",
+    "6": "notices",
+    "notice": "notices",
+    "7": "support",
+    "support": "support",
+    "8": "notices",
+    "notices": "notices",
+    "update": "update",
+    "language": "language",
+    "credits": "credits",
+    "menu": "menu",
+}
+
+
+def map_gui_view_to_page(view: object) -> str:
+    key = str(view if view is not None else "").strip().lower()
+    return _GUI_VIEW_MAP.get(key, "software")
+
+
+def handoff_path() -> Path:
+    override = (os.environ.get("INNIOASIS_HANDOFF_PATH") or "").strip()
+    if override:
+        return Path(override)
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return Path(base) / "innioasis-updater" / "session-handoff.json"
+
+
+def _sanitize_handoff(context: dict | None) -> dict:
+    if not isinstance(context, dict):
+        return {}
+    clean: dict = {}
+    for key in HANDOFF_FIELDS:
+        if key not in context:
+            continue
+        value = context[key]
+        if key == "keep_data":
+            clean[key] = bool(value)
+        elif value is None:
+            clean[key] = ""
+        else:
+            clean[key] = str(value).strip()[:200]
+    if "active_view" in clean:
+        clean["active_view"] = map_gui_view_to_page(clean["active_view"])
+    return clean
+
+
+def save_session_handoff(context: dict, path: Path | None = None) -> Path:
+    """Persist lightweight, non-sensitive GUI/CLI state atomically for ``--resume``."""
+    target = Path(path) if path is not None else handoff_path()
+    payload = _sanitize_handoff(context)
+    payload.setdefault("updated_at", datetime.now().isoformat(timespec="seconds"))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(target.name + ".tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(target)
+    return target
+
+
+def load_session_handoff(path: Path | None = None) -> dict:
+    """Load the saved GUI/CLI handoff dict, or ``{}`` if missing or invalid."""
+    target = Path(path) if path is not None else handoff_path()
+    if not target.is_file():
+        return {}
+    try:
+        raw = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return _sanitize_handoff(raw)
+
+
+def clear_session_handoff(path: Path | None = None) -> None:
+    target = Path(path) if path is not None else handoff_path()
+    try:
+        target.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def snapshot_browse_state(state: BrowseState, reason: str = "user-switch") -> dict:
+    """Build an allow-listed handoff dict from the active ``BrowseState``."""
+    row = activate(state.releases, state.index) if state.releases else None
+    pkg = state.package
+    package_id = ""
+    if pkg is not None:
+        package_id = str(getattr(pkg, "slug", "") or getattr(pkg, "repo", "") or "").strip()
+    return _sanitize_handoff({
+        "brand": state.brand,
+        "model": state.model,
+        "hardware_type": state.hardware_type,
+        "software": state.software,
+        "package_id": package_id,
+        "release_tag": row.tag if row is not None else "",
+        "active_view": state.page,
+        "keep_data": bool(state.keep_data),
+        "language": state.language,
+        "reason": reason,
+        "updated_at": datetime.now().isoformat(timespec="seconds"),
+    })
+
+
+def apply_session_handoff(
+    state: BrowseState,
+    items: list | None = None,
+    data: dict | None = None,
+) -> bool:
+    """Restore saved non-sensitive session context into ``state``.
+
+    Returns ``True`` when at least one meaningful field was restored.
+    """
+    handoff = _sanitize_handoff(data) if data is not None else load_session_handoff()
+    if not handoff:
+        return False
+    applied = False
+    if handoff.get("brand"):
+        state.brand = handoff["brand"]
+        applied = True
+    if handoff.get("model"):
+        state.model = handoff["model"].upper()
+        applied = True
+    if handoff.get("hardware_type"):
+        state.hardware_type = handoff["hardware_type"].upper()
+        applied = True
+    if handoff.get("software"):
+        state.software = handoff["software"]
+        applied = True
+    if handoff.get("language"):
+        state.language = handoff["language"]
+        applied = True
+    if "keep_data" in handoff:
+        state.keep_data = bool(handoff["keep_data"])
+        applied = True
+    if items:
+        pkg_id = handoff.get("package_id", "").casefold()
+        if pkg_id:
+            match = next(
+                (
+                    item
+                    for item in items
+                    if str(getattr(item, "slug", "") or "").casefold() == pkg_id
+                    or str(getattr(item, "repo", "") or "").casefold() == pkg_id
+                ),
+                None,
+            )
+            if match is not None:
+                state.brand = match.brand or state.brand
+                state.model = match.model or state.model
+                state.software = match.name or state.software
+                state.package = match
+                applied = True
+        fill_choices(state, items)
+        if state.package is None:
+            state.package = current_package(state, items)
+    if handoff.get("release_tag") and state.releases:
+        wanted = handoff["release_tag"].casefold()
+        for idx, row in enumerate(state.releases):
+            if row.tag.casefold() == wanted:
+                state.index = idx
+                applied = True
+                break
+    if handoff.get("active_view"):
+        state.page = map_gui_view_to_page(handoff["active_view"])
+        applied = True
+    if applied:
+        parts = [p for p in (state.model, state.software, handoff.get("release_tag")) if p]
+        summary = " / ".join(parts)
+        state.status = f"Resumed session: {summary}" if summary else "Resumed previous session."
+    return applied
+
+
 def screen_lines(state: BrowseState, version: str = APP_VERSION) -> list[str]:
     """Select Software as buttons. The focused control is wrapped in « »."""
     focused = state.focus
     type_label = state.hardware_type or "—"
+    nav = " ".join(
+        (
+            segment(focused == "back", "Back"),
+            segment(focused == "next", "Next"),
+        )
+    )
     filters = "  ".join(
         (
             segment(focused == "brand", f"Brand: {state.brand}"),
@@ -422,7 +713,7 @@ def screen_lines(state: BrowseState, version: str = APP_VERSION) -> list[str]:
         )
     )
     lines = [
-        f"Innioasis Updater {version}    Select Software",
+        f"{nav}  Innioasis Updater {version}    Select Software",
         filters,
         "Available System Software",
     ]
@@ -432,6 +723,17 @@ def screen_lines(state: BrowseState, version: str = APP_VERSION) -> list[str]:
         for offset, row in enumerate(state.releases):
             mark = ">" if offset == state.index else " "
             lines.append(f"{mark} {row.label}")
+    row = activate(state.releases, state.index) if state.releases else None
+    rel = {"html_url": row.html_url, "tag_name": row.tag, "name": row.name} if row else None
+    fw_actions = firmware_action_links(state.package, rel=rel)
+    if fw_actions:
+        author = author_display_name(state.package, rel=rel)
+        prefix = f"By {author}  " if author else ""
+        action_bar = "  ".join(
+            segment(focused == item["control"], item["label"])
+            for item in fw_actions
+        )
+        lines.append(prefix + action_bar)
     if keep_data_offered(
         state.package,
         state.allow_keep_data_any,
@@ -515,7 +817,7 @@ def donation_footer(state: BrowseState) -> list[str]:
 
 def notes_for(state: BrowseState) -> str:
     row = activate(state.releases, state.index) if state.releases else None
-    return notes_text(row, state.software)
+    return notes_text(row, state.software, package=state.package)
 
 
 def package_links(package) -> list[str]:
@@ -970,7 +1272,7 @@ def settings_line_map(state: BrowseState) -> dict[int, int]:
 
 def settings_lines(state: BrowseState) -> list[str]:
     """Settings rendered as the window's cards, with selectable rows."""
-    lines = ["Settings", ""]
+    lines = [f"{segment(False, 'Back')}  Settings", ""]
     number = 0
     for section in settings_sections(state):
         lines.append(section["title"].upper())
@@ -997,7 +1299,9 @@ def settings_lines(state: BrowseState) -> list[str]:
 
 def support_lines(language: str = "") -> list[str]:
     lines = [
-        "Support Us",
+        f"{segment(False, 'Back')}  Support Us",
+        f"Innioasis Updater {APP_VERSION}",
+        "by Ryan Specter and the Innioasis community",
         "Donations keep the catalogue and the builds available.",
         "",
         "Donate with:",
@@ -1066,7 +1370,7 @@ def language_rows() -> list[tuple[str, str]]:
 
 
 def language_lines(state: BrowseState) -> list[str]:
-    lines = ["Language", f"Current: {state.language}", ""]
+    lines = [f"{segment(False, 'Back')}  Language", f"Current: {state.language}", ""]
     for index, (code, native) in enumerate(language_rows(), 1):
         mark = ">" if code == state.language else " "
         lines.append(f"{mark} {index:>3}  {native}  ({code})")
@@ -1163,7 +1467,7 @@ def _write_shared_language(code: str) -> None:
 
 def credits_lines(version: str = APP_VERSION) -> list[str]:
     return [
-        f"Innioasis Updater {version}",
+        f"{segment(False, 'Back')}  Innioasis Updater {version}",
         "by Ryan Specter and the Innioasis community",
         "Community catalogue and installer for Innioasis players.",
         "",
@@ -1358,18 +1662,21 @@ def check_app_update(current: str = APP_VERSION, timeout: float = 8.0) -> dict:
 
 def update_lines(result: dict, downloaded: str = "") -> list[str]:
     if not result:
-        return ["App update", "Press r to check the release feed.", "q goes back."]
+        return [
+            f"{segment(False, 'Back')}  App update",
+            f"{segment(False, 'Check again')}  Press r to check the release feed. q goes back.",
+        ]
     if result.get("failed"):
         return [
-            "App update",
+            f"{segment(False, 'Back')}  App update",
             f"Installed: {result.get('current', APP_VERSION)}",
             "Could not check for updates.",
             str(result.get("error") or ""),
             "The catalogue still works; check again later.",
-            "r retries   q goes back.",
+            f"{segment(False, 'Check again')}  r retries   q goes back.",
         ]
     lines = [
-        "App update",
+        f"{segment(False, 'Back')}  App update",
         f"Installed: {result.get('current', APP_VERSION)}",
         f"Published: {result.get('latest') or 'unknown'}",
     ]
@@ -1388,6 +1695,7 @@ def update_lines(result: dict, downloaded: str = "") -> list[str]:
             lines += ["", "Release notes:", *body[:12]]
         lines += [
             "",
+            f"{segment(False, 'Download')}  {segment(False, 'Open release page')}  {segment(False, 'Check again')}",
             "d downloads the package to ~/Downloads (no silent install).",
             "o opens the release page. q goes back.",
         ]
@@ -1398,7 +1706,7 @@ def update_lines(result: dict, downloaded: str = "") -> list[str]:
     lines.append("This is the newest published version for this system.")
     if result.get("reason"):
         lines.append(str(result["reason"]).capitalize() + ".")
-    lines.append("r checks again   q goes back.")
+    lines.append(f"{segment(False, 'Check again')}  r checks again   q goes back.")
     if downloaded:
         lines += ["", downloaded]
     return lines
@@ -1511,7 +1819,7 @@ def fetch_notices(model: str = "", timeout: float = 8.0) -> list[dict]:
 
 
 def notices_lines(state: BrowseState) -> list[str]:
-    lines = ["Notices", state.notices_status or ""]
+    lines = [f"{segment(False, 'Back')}  Notices", state.notices_status or ""]
     if not state.notices:
         lines += ["", "No active notices for this player and system.", "r checks again   q goes back."]
         return lines
@@ -1530,7 +1838,7 @@ def notices_lines(state: BrowseState) -> list[str]:
 
 def menu_lines(state: BrowseState) -> list[str]:
     return [
-        "Menu",
+        f"{segment(False, 'Back')}  Menu",
         f"1  Select Software ({len(state.releases)} releases)",
         "2  Notices",
         "3  App update",

@@ -143,6 +143,25 @@ class FirmwarePackage:
     # Leave the automatic bundled theme install out for this firmware
     # (``rockbox_no_themes="true"`` in slidia_manifest.xml).
     rockbox_no_themes: bool = False
+    # Developer site for this firmware (``project_site`` in slidia_manifest.xml).
+    # The software name above the release notes opens this URL. Empty falls
+    # back to ``post_install``, then to the GitHub repository named by ``repo``.
+    project_site: str = ""
+    # Person or group credited for the firmware (``author``).
+    author: str = ""
+    # Author's own site or profile (``author_url``). Empty falls back to the
+    # GitHub owner of ``repo``. Shown as a globe beside the author name.
+    author_url: str = ""
+    # Community chat invite for this firmware (``chat_url`` in
+    # slidia_manifest.xml, e.g. Discord, Fluxer, Matrix). Shown only when set.
+    chat_url: str = ""
+    # Dedicated project website URL (``www_url`` in slidia_manifest.xml).
+    # Preferred by the website action button over ``project_site`` and
+    # non-GitHub ``post_install`` guides.
+    www_url: str = ""
+    # Optional custom issue tracker URL (``issues_url`` in slidia_manifest.xml).
+    # Empty falls back to ``https://github.com/<repo>/issues``.
+    issues_url: str = ""
     # Archive names declared per player and hardware revision
     # (``package_name_y2``, ``package_name_y1_type_b``,
     # ``package_name_timmkoo_a5``), keyed by the attribute's own suffix after
@@ -310,11 +329,11 @@ CATALOG = [
     FirmwarePackage("solar-y1", "Solar", "Y1", "thesolarproject/solar", "rom.zip",
                     "A Y1 custom software with network features, including YouTube support."),
     FirmwarePackage("solar-y2", "Solar", "Y2", "thesolarproject/solar", "rom_y2.zip",
-                    "Listed for Y2 in the current Updater CE catalogue."),
+                    "Listed for Y2 in the current Innioasis Updater catalogue."),
     FirmwarePackage("jj-launcher-y1", "JJ Launcher", "Y1", "ismileblue/y1_launcher", "rom.zip",
                     "A launcher software for Y1."),
     FirmwarePackage("jj-launcher-y2", "JJ Launcher", "Y2", "ismileblue/y1_launcher", "rom_y2.zip",
-                    "Listed for Y2 in the current Updater CE catalogue."),
+                    "Listed for Y2 in the current Innioasis Updater catalogue."),
     FirmwarePackage("original-a5", "Original Software", "A5", "y1-community/y1-stock-rom", "rom_a5.zip",
                     "The stock software for restoring an Innioasis A5."),
     FirmwarePackage("rockbox-a5", "Rockbox", "A5", "y1-community/rockbox-y2-rom", "rom_a5.zip",

@@ -611,7 +611,7 @@ def test_window_auto_fit_never_grows_past_the_height_ceiling(qapp):
     try:
         window._fit_window_to_page()
         assert window.height() <= MAXIMUM_AUTO_FIT_HEIGHT
-        assert window.maximumHeight() <= MAXIMUM_AUTO_FIT_HEIGHT
+        assert window.maximumHeight() <= window.screen().availableGeometry().height()
 
         # A second fit over the same content cannot creep past it either.
         window._fit_window_to_page()

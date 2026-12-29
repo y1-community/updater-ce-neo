@@ -181,15 +181,40 @@ def test_install_state_greys_the_close_control():
 
 
 def test_linux_kde_plasma_inlined_window_controls(monkeypatch):
-    """KDE Plasma and modern Linux desktops support inlined window controls."""
+    """Linux uses native decorations by default, with UPDATER_INLINE_TITLE=1 opt-in."""
     from src.ui.main_window import can_inline_title_with_window_controls
 
+    monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setenv("XDG_CURRENT_DESKTOP", "KDE")
     monkeypatch.delenv("UPDATER_TRADITIONAL_TITLE", raising=False)
+    monkeypatch.delenv("UPDATER_INLINE_TITLE", raising=False)
+    assert can_inline_title_with_window_controls() is False
+
+    monkeypatch.setenv("UPDATER_INLINE_TITLE", "1")
     assert can_inline_title_with_window_controls() is True
 
     monkeypatch.setenv("UPDATER_TRADITIONAL_TITLE", "1")
     assert can_inline_title_with_window_controls() is False
+
+
+def test_controls_width_tracks_maximise_allowed():
+    from src.ui.window_controls import CONTROL_WIDTH, WindowControls
+
+    app = _app()
+    window = _window()
+    try:
+        controls = WindowControls(window)
+        assert controls.width() == CONTROL_WIDTH * 3
+        assert not controls.max_button.isHidden()
+        controls.set_maximise_allowed(False)
+        assert controls.width() == CONTROL_WIDTH * 2
+        assert controls.max_button.isHidden()
+        controls.set_maximise_allowed(True)
+        assert controls.width() == CONTROL_WIDTH * 3
+        assert not controls.max_button.isHidden()
+    finally:
+        window.close()
+        app.processEvents()
 
 
 if __name__ == "__main__":
@@ -199,5 +224,6 @@ if __name__ == "__main__":
     test_close_can_be_greyed_out_on_its_own()
     test_middle_glyph_switches_between_maximize_and_restore()
     test_install_state_greys_the_close_control()
+    test_controls_width_tracks_maximise_allowed()
 
     print("All window control tests passed!")
